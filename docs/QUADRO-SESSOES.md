@@ -63,3 +63,6 @@ Mudança de código pedida na natal-lojas: pode fazer, mas registra no Diário. 
 - 23/11 15:20 sistema natal: Android 1.3.2 (versionCode 10) enviado à Play, compilado no Notebook.
 - 27/11 14:17 (natal-lojas): iOS 1.3.4 aprovada pela Apple (READY_FOR_DISTRIBUTION, liberação automática). Deisy e Denyse avisadas no zap para atualizar. Próximo: 1.3.5 com a rota do bônus nas duas lojas.
 - 27/11 (natal-lojas): app 1.3.5 (bônus surpresa, commit 8091b08) enviado: iOS build 11 aguardando revisão (liberação automática), Android versionCode 13 em produção. Push do bônus só depois da Apple aprovar.
+- 01/12 12:20 (natal-lojas): no grupo Natal, aviso de prêmio (1º no Campeão do Natal e vencedor do Karaokê, prêmio não divulgado por decisão do Rafael), placar do momento e enquete do amigo oculto.
+- 01/12 (natal-lojas): iOS 1.3.5 aprovada (READY_FOR_DISTRIBUTION). Bônus surpresa liberado para disparo nas duas lojas.
+- 01/12 (natal-lojas): enquete do amigo oculto com 6 de 14 votos, todos Sim: Rafael, Daniel Elias, Victor Hugo Moreira, Quésia, Deisy, Denyse (Denyse disse "eu e minha casa": confirmar nomes). Sorteio ainda NÃO feito; lista final passa pelo Rafael antes.
