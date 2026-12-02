@@ -66,3 +66,4 @@ Mudança de código pedida na natal-lojas: pode fazer, mas registra no Diário. 
 - 01/12 12:20 (natal-lojas): no grupo Natal, aviso de prêmio (1º no Campeão do Natal e vencedor do Karaokê, prêmio não divulgado por decisão do Rafael), placar do momento e enquete do amigo oculto.
 - 01/12 (natal-lojas): iOS 1.3.5 aprovada (READY_FOR_DISTRIBUTION). Bônus surpresa liberado para disparo nas duas lojas.
 - 01/12 (natal-lojas): enquete do amigo oculto com 6 de 14 votos, todos Sim: Rafael, Daniel Elias, Victor Hugo Moreira, Quésia, Deisy, Denyse (Denyse disse "eu e minha casa": confirmar nomes). Sorteio ainda NÃO feito; lista final passa pelo Rafael antes.
+- 01/12 21:07 (natal-lojas): bônus surpresa disparado (id 2, 30 pontos, 24h, 5 aparelhos ativos). Lembrete no grupo respondendo à enquete do amigo oculto e pedindo à Denyse os nomes da casa dela.
