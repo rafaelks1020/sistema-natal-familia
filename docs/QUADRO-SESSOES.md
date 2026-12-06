@@ -77,3 +77,4 @@ Mudança de código pedida na natal-lojas: pode fazer, mas registra no Diário. 
 - 06/12 10:35 (sistema natal): senha da Kath (kathh, participant 13) redefinida a pedido dela pelo WhatsApp da Quésia; o usuário estava travado por 8 tentativas erradas (auth_attempts limpo). Login testado (200). Acesso mandado no privado da Quésia. Senha em contas-familia.txt.
 - 06/12 10:35 (sistema natal): reenvio das 10h feito (push id 3, enviado 10:05) para os 3 que ainda não tinham visto: Celine, Kaká, Rafa Batista.
 - 06/12 10:45 (sistema natal): a pedido do Rafael, entrei na conta da Celine e revelei o sorteio dela (agora marcado como visto; o par não vai neste quadro). Faltam ver: Kaká e Rafa Batista.
+- 06/12 10:55 (sistema natal): amigo oculto, "Listas da família" (GET /api/wishlist): depois do sorteio só lista quem está nele. Saem Dhara heloisa (Rafael: não participa) e Uemerson. Antes do sorteio continua listando todos. Contas e presença deles intactas.

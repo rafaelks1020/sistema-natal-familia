@@ -67,6 +67,9 @@ export const GET = route(async (req) => {
        LEFT JOIN family_users u ON u.id = p.user_id
        LEFT JOIN wish_list w ON w.participant_id = p.id AND w.config_id = $1
       WHERE ($2::int IS NULL OR p.id <> $2)
+        -- Depois do sorteio, só quem está nele (quem ficou de fora some das listas da família).
+        AND (NOT EXISTS (SELECT 1 FROM secret_santa_draws d0 WHERE d0.config_id = $1)
+          OR EXISTS (SELECT 1 FROM secret_santa_draws d WHERE d.config_id = $1 AND d.giver_id = p.id))
         AND NOT EXISTS (
           SELECT 1 FROM user_blocks b
            WHERE p.user_id IS NOT NULL
