@@ -1,3 +1,5 @@
+import { normalizeItemUrl } from '@/app/lib/wishlist-links';
+
 function brl(v: number): string {
   return Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
@@ -29,12 +31,7 @@ export function parseBrMoney(value: string): number | null {
 }
 
 export function storeLink(value: string | null): { href: string; domain: string } | null {
-  if (!value || value.length > 500) return null;
-  try {
-    const url = new URL(value);
-    if (url.protocol !== 'https:') return null;
-    return { href: url.href, domain: url.hostname };
-  } catch {
-    return null;
-  }
+  const href = normalizeItemUrl(value);
+  if (!href) return null;
+  return { href, domain: new URL(href).hostname };
 }

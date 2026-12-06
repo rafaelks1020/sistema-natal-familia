@@ -1,6 +1,7 @@
 import { HttpError, cleanText, isBlobUrl } from '@/app/lib/api';
 import { query } from '@/app/lib/db';
 import { enviarPush } from '@/app/lib/push';
+import { itemUrlError, normalizeItemUrl } from '@/app/lib/wishlist-links';
 
 // Sem config ativo, a lista fica no último config criado (cancelar o sorteio não apaga
 // os desejos). Sem nenhum config, não há onde gravar: config_id é NOT NULL.
@@ -82,27 +83,14 @@ export function parsePriority(value: unknown): number {
   return n;
 }
 
-/** Link opcional. Vazio vira null. Aceita http:// e https://. */
+/** Link opcional, inclusive no texto compartilhado pela loja. Vazio vira null. */
 export function parseItemUrl(value: unknown): string | null {
   if (value == null) return null;
   const s = typeof value === 'string' ? value.trim() : '';
   if (!s) return null;
-  if (s.length > 500) throw new HttpError(400, 'O link passou de 500 caracteres.');
-  let url: URL;
-  try {
-    url = new URL(s);
-  } catch {
-    throw new HttpError(400, 'O link precisa começar com http:// ou https://');
-  }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    throw new HttpError(400, 'O link precisa começar com http:// ou https://');
-  }
-  if (!url.hostname) {
-    throw new HttpError(400, 'O link precisa ter um endereço válido.');
-  }
-  const normalized = url.toString();
-  if (normalized.length > 500) throw new HttpError(400, 'O link passou de 500 caracteres.');
-  return normalized;
+  const error = itemUrlError(s);
+  if (error) throw new HttpError(400, error);
+  return normalizeItemUrl(s);
 }
 
 export function parseItemName(value: unknown): string {

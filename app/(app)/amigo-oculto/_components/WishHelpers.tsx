@@ -2,6 +2,8 @@
 
 import { Check, ExternalLink, Pencil, Trash2 } from 'lucide-react';
 import { brl, thumb } from '@/app/ui/client';
+import { normalizeItemUrl } from '@/app/lib/wishlist-links';
+import { WishDescription } from './WishDescription';
 import Stars from './Stars';
 import type { WishItem as BaseWishItem } from './types';
 
@@ -42,15 +44,9 @@ export const EMPTY_DRAFT: WishDraft = {
 };
 
 export function externalLink(value: string | null | undefined): { href: string; domain: string } | null {
-  if (!value || value.length > 500) return null;
-  try {
-    const url = new URL(value.trim());
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
-    if (!url.hostname) return null;
-    return { href: url.toString(), domain: url.hostname.replace(/^www\./i, '') };
-  } catch {
-    return null;
-  }
+  const href = normalizeItemUrl(value);
+  if (!href) return null;
+  return { href, domain: new URL(href).hostname.replace(/^www\./i, '') };
 }
 
 export function formatWishPrice(minCents?: number | null, maxCents?: number | null): string | null {
@@ -162,7 +158,7 @@ export function WishItemRow({
           </p>
         )}
         {item.item_description && (
-          <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-marfim-2">{item.item_description}</p>
+          <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-marfim-2"><WishDescription text={item.item_description} /></p>
         )}
         {link && (
           <a

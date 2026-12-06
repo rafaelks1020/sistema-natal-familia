@@ -7,6 +7,7 @@ import { api } from '@/app/ui/client';
 import { useToast } from '@/app/ui/toast';
 import { faixa, storeLink } from './format';
 import Stars from './Stars';
+import { WishDescription } from './WishDescription';
 import type { Receiver, SantaConfig, WishItem, WishResponse } from './types';
 
 const HIDE_KEY = 'nf-ocultar-nome';
@@ -144,7 +145,7 @@ export default function Result({
                 <div className="min-w-0 flex-1">
                   <p className="text-marfim">{item.item_name}</p>
                   {item.item_description && (
-                    <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-marfim-2">{item.item_description}</p>
+                    <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-marfim-2"><WishDescription text={item.item_description} /></p>
                   )}
                   {link && (
                     <a

@@ -16,6 +16,7 @@ import { Text } from '../../ui/Text';
 import { useToast } from '../../ui/Toast';
 import { enviarFoto, escolherFotos, type Origem } from '../../upload';
 import { assertSession, sameSession, santaKeys } from './data';
+import { itemUrlError, MAX_ITEM_URL_LENGTH, normalizeItemUrl } from '../../wishlist-links';
 
 export interface WishFieldsExt extends BaseWishFields {
   price_min_cents?: number | null;
@@ -257,18 +258,9 @@ export function WishEditor({
     if (uploadingPhoto) return;
     const next: typeof errors = {};
     if (!name.trim()) next.name = 'Dê um nome ao seu desejo.';
-    let normalized: string | null = null;
-    if (url.trim()) {
-      try {
-        const link = new URL(url.trim());
-        if ((link.protocol !== 'http:' && link.protocol !== 'https:') || !link.hostname || link.toString().length > 500) {
-          throw new Error('Link inválido.');
-        }
-        normalized = link.toString();
-      } catch {
-        next.url = 'Use um link http:// ou https:// com até 500 caracteres.';
-      }
-    }
+    const linkError = itemUrlError(url);
+    if (linkError) next.url = linkError;
+    const normalized = normalizeItemUrl(url);
     const minCents = reaisToCents(minReais);
     const maxCents = reaisToCents(maxReais);
     if (minCents === 'invalido' || maxCents === 'invalido') {
@@ -351,10 +343,10 @@ export function WishEditor({
 
         <Field
           label="Link do presente (opcional)"
-          placeholder="https://"
+          placeholder="Cole o que o app da loja copiou"
           value={url}
           onChangeText={setUrl}
-          maxLength={500}
+          maxLength={MAX_ITEM_URL_LENGTH}
           autoCapitalize="none"
           autoCorrect={false}
           keyboardType="url"

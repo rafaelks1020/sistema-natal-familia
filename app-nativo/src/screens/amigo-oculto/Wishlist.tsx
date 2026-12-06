@@ -11,6 +11,8 @@ import { Skeleton } from '../../ui/Skeleton';
 import { Surface } from '../../ui/Surface';
 import { Text } from '../../ui/Text';
 import { useToast } from '../../ui/Toast';
+import { WishDescription } from '../../ui/WishDescription';
+import { normalizeItemUrl } from '../../wishlist-links';
 import {
   formatWishPrice,
   Priority,
@@ -39,11 +41,9 @@ export function Wishlist({
 
   async function openLink(value: string) {
     try {
-      const parsed = new URL(value.trim());
-      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-        throw new Error('Link inválido.');
-      }
-      await Linking.openURL(parsed.toString());
+      const link = normalizeItemUrl(value);
+      if (!link) throw new Error('Link inválido.');
+      await Linking.openURL(link);
     } catch {
       toast('Não foi possível abrir o link deste presente.', 'error');
     }
@@ -121,6 +121,7 @@ export function Wishlist({
               const priceLabel = formatWishPrice(item.price_min_cents, item.price_max_cents);
               const bought = !owner && item.purchased === true;
               const boughtByOther = bought && item.purchased_by_me === false;
+              const link = normalizeItemUrl(item.item_url);
               return (
                 <Surface key={item.id} style={styles.item}>
                   <View style={styles.heading}>
@@ -154,15 +155,15 @@ export function Wishlist({
                       </Pressable>
                     ) : null}
                   </View>
-                  {item.item_description ? <Text variant="muted">{item.item_description}</Text> : null}
+                  {item.item_description ? <WishDescription variant="muted" text={item.item_description} onLinkError={() => toast('Não foi possível abrir o link deste presente.', 'error')} /> : null}
                   <View style={styles.actions}>
-                    {item.item_url ? (
+                    {link ? (
                       <Button
                         variant="quiet"
                         accessibilityLabel={`Abrir link de ${item.item_name} no navegador`}
                         icon={<ExternalLink size={15} color={theme.colors.champagne} />}
                         onPress={() => {
-                          if (item.item_url) void openLink(item.item_url);
+                          void openLink(link);
                         }}
                       >
                         Ver presente

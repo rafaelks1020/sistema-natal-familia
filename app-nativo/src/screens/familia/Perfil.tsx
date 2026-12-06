@@ -28,6 +28,8 @@ import { Sheet } from '../../ui/Sheet';
 import { Skeleton } from '../../ui/Skeleton';
 import { Text } from '../../ui/Text';
 import { useToast } from '../../ui/Toast';
+import { WishDescription } from '../../ui/WishDescription';
+import { normalizeItemUrl } from '../../wishlist-links';
 import { escolherFotos, enviarFoto, type Origem } from '../../upload';
 import { Cabecalho } from './Cabecalho';
 import { familiaKeys } from './chaves';
@@ -178,13 +180,13 @@ function Desejos({ perfil }: { perfil: PerfilDados }) {
   const toast = useToast();
   if (!perfil.wishlist.length) return <EmptyState title="Um desejo ainda em segredo" message="Quando houver uma lista para o amigo oculto atual, ela aparecerá aqui." />;
   return <View>{perfil.wishlist.map((desejo) => {
-    const link = desejo.item_url && /^https?:\/\//i.test(desejo.item_url) ? desejo.item_url : null;
+    const link = normalizeItemUrl(desejo.item_url);
     return <View key={desejo.id} style={styles.desejo}>
       <View style={styles.desejoTopo}>
         <Text variant="display" style={styles.desejoNome}>{desejo.item_name}</Text>
         {desejo.purchased ? <Text style={styles.escolhido}>Já escolhido</Text> : null}
       </View>
-      {desejo.item_description ? <Text variant="muted" style={styles.desejoTexto}>{desejo.item_description}</Text> : null}
+      {desejo.item_description ? <WishDescription variant="muted" style={styles.desejoTexto} text={desejo.item_description} onLinkError={() => toast('Não foi possível abrir o link.', 'error')} /> : null}
       {link ? <Pressable accessibilityRole="link" accessibilityLabel={`Ver ideia de presente: ${desejo.item_name}`} style={styles.ideia} onPress={() => { void Linking.openURL(link).catch(() => toast('Não foi possível abrir o link.', 'error')); }}>
         <Text style={styles.ideiaTexto}>Ver ideia de presente</Text>
         <ExternalLink size={14} color={theme.colors.champagne} strokeWidth={1.5} />

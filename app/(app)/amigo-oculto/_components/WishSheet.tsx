@@ -4,8 +4,9 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'r
 import { Camera, Trash2, X } from 'lucide-react';
 import { api, thumb, uploadImage } from '@/app/ui/client';
 import { useToast } from '@/app/ui/toast';
+import { itemUrlError, MAX_ITEM_URL_LENGTH, normalizeItemUrl } from '@/app/lib/wishlist-links';
 import Stars from './Stars';
-import { externalLink, reaisToCents, type WishDetail, type WishDraft } from './WishHelpers';
+import { reaisToCents, type WishDetail, type WishDraft } from './WishHelpers';
 
 const PRIORITY_LABEL = ['Seria legal', 'Quero', 'Quero muito'];
 
@@ -68,11 +69,12 @@ export default function WishSheet({
       setError('Escreva o nome do presente.');
       return;
     }
-    const link = form.item_url.trim();
-    if (link && !externalLink(link)) {
-      setError('O link precisa começar com http:// ou https://');
+    const linkError = itemUrlError(form.item_url);
+    if (linkError) {
+      setError(linkError);
       return;
     }
+    const link = normalizeItemUrl(form.item_url);
     const minCents = reaisToCents(form.price_min_reais);
     const maxCents = reaisToCents(form.price_max_reais);
     if (minCents === 'invalido' || maxCents === 'invalido') {
@@ -179,9 +181,9 @@ export default function WishSheet({
               autoCapitalize="none"
               autoCorrect="off"
               value={form.item_url}
-              maxLength={500}
+              maxLength={MAX_ITEM_URL_LENGTH}
               onChange={(e) => setForm((f) => ({ ...f, item_url: e.target.value }))}
-              placeholder="https://"
+              placeholder="Cole o que o app da loja copiou"
             />
           </label>
 
