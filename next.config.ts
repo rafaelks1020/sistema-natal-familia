@@ -1,6 +1,15 @@
 import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
+  // Desde 17/12/2026 o site roda em Docker no speedtech-7 (infra/site), fora da Vercel.
+  output: 'standalone',
+  // Cabeçalhos que antes ficavam no vercel.json.
+  async headers() {
+    return [
+      { source: '/media/:path*', headers: [{ key: 'Cache-Control', value: 'public, max-age=604800, stale-while-revalidate=2592000' }] },
+      { source: '/.well-known/apple-app-site-association', headers: [{ key: 'Content-Type', value: 'application/json' }] },
+    ];
+  },
   // Caminhos do app nativo que chegam ao site por aviso antigo ou link compartilhado.
   async redirects() {
     return [

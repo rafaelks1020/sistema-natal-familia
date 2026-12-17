@@ -9,7 +9,7 @@ import t5 from '@/app/lib/tarefas/lembretes';
 import { c6Configurado } from '@/app/lib/c6';
 import { conciliar } from '@/app/lib/pagamentos';
 
-// Cron diário da Vercel (vercel.json, 12h UTC = 9h de São Paulo).
+// Cron diário, 9h de São Paulo (crontab do speedtech-7, /opt/natal/cron.sh).
 // Baixa Pix pagos e roda as tarefas das novidades (cada uma é idempotente).
 const TAREFAS: [string, () => Promise<string>][] = [['contagem', t0], ['advento', t1], ['vaquinha-meta', t2], ['capsula', t3], ['resumo-semanal', t4], ['lembretes', t5]];
 export const maxDuration = 60;

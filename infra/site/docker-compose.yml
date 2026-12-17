@@ -1,0 +1,15 @@
+# Natal em Família, em /opt/natal no speedtech-7. O HTTPS sai pelo jose_caddy (/opt/jose/Caddyfile), ligado na rede natal.
+name: natal
+services:
+  site:
+    image: natal-site:atual
+    container_name: natal_site
+    restart: unless-stopped
+    init: true
+    env_file: [site.env]
+    mem_limit: 1000m
+    volumes: [cache:/app/.next/cache]
+    logging: {driver: json-file, options: {max-size: 10m, max-file: '5'}}
+    networks: [natal]
+volumes: {cache: {}}
+networks: {natal: {name: natal}}

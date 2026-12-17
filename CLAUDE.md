@@ -1,7 +1,8 @@
 # Natal em Família
 
 Site Next.js (raiz) e app Expo (`app-nativo/`) da família do Rafael para o Natal de 2026. Repositório
-`rafaelks1020/sistema-natal-familia`; push em `main` publica o site na Vercel.
+`rafaelks1020/sistema-natal-familia`; desde 17/12/2026 o site roda no speedtech-7 e
+`git push` não publica: rodar `infra/site/publicar.sh`.
 
 ## Duas sessões no mesmo código: LER O QUADRO ANTES DE TUDO
 
