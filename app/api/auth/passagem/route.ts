@@ -36,7 +36,9 @@ export const POST = route(async () => {
 
 export async function GET(req: Request) {
   const url = new URL(req.url);
-  const res = NextResponse.redirect(new URL(caminhoSeguro(url.searchParams.get('para')), url.origin), 303);
+  // Atrás do Caddy, req.url traz o endereço interno do container (0.0.0.0:3000): em produção o destino é sempre o domínio.
+  const base = process.env.NODE_ENV === 'production' ? 'https://natalemfamilia.com.br' : url.origin;
+  const res = NextResponse.redirect(new URL(caminhoSeguro(url.searchParams.get('para')), base), 303);
   res.headers.set('Cache-Control', 'private, no-store');
   res.headers.set('Referrer-Policy', 'no-referrer');
   try {
