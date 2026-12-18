@@ -39,6 +39,7 @@ Mudança de código pedida na natal-lojas: pode fazer, mas registra no Diário. 
 - **Desde 24/11 o banco está em uso real pela família:** nada de teste com dados visíveis sem apagar em seguida.
 
 ## Diário (mais novo em cima, uma linha por coisa)
+- 18/12 18:00 (sistema natal): Prova do Karaokê aberta (karaoke_prova 2026, eliminatória até 23/12 23:59, final 24/12 21h) com os 5 louvores aprovados pela Denyse: Hino da Vitória, Vou Seguir, O Amor É Tudo, Árvore Cortada, Se Eu Não Te Ouvir.
 
 - 26/11 16:30 natal-lojas: FOTOS de novo (Deisy, iPhone): o app quebrava ANTES de enviar. Expo 58 troca o fetch pelo expo/fetch, que não aceita { uri } no FormData ("Unsupported FormDataPart", mostrado como sem internet). App 1.3.4 (61088c6) anexa com bytes(); enviada à Play (produção, versionCode 12) e à Apple (WAITING_FOR_REVIEW, build 10, liberação automática). Sem teste em aparelho: o S24 não estava no cabo e o emulador do Notebook não instalou (espaço).
 - 26/11 07:55 sistema natal: FOTOS no iPhone da Deisy ainda falham (perfil e mural, "não foi possível conectar"), mesmo depois do repasse à VPS. Testado o caminho /api/upload pela Vercel (Frankfurt e São Paulo, rápido, lento, até 10 MB): tudo 200. Só falha corpo SEM tamanho declarado (chunked) acima de ~4 MB: a Vercel devolve 502 ROUTER_EXTERNAL_TARGET_CONNECTION_ERROR. O natal-arquivos agora registra cada envio (`journalctl -u natal-arquivos | grep app-upload`) para ver a próxima tentativa dela.
