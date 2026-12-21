@@ -32,6 +32,8 @@ const LARG = 1280;
 const ALT = 720;
 const FPS = 30;
 const BITRATE_VIDEO = 2_500_000;
+/** Apresentação inteira: mais leve, para uma música de 7 minutos subir pela internet de casa (uns 90 MB em vez de 140). */
+const BITRATE_INTEIRA = 1_600_000;
 const BITRATE_AUDIO = 128_000;
 const TIMESLICE_MS = 1000;
 const MIN_BYTES_CLIPE = 20_000;
@@ -41,7 +43,7 @@ const intervaloEnvio = (t: number) => [2000, 5000, 15_000, 45_000, 60_000, 120_0
 /** O servidor recusou de vez (4xx): repetir não adianta. */
 const recusaDefinitiva = (e: unknown) => e instanceof ErroApi && e.status >= 400 && e.status < 500 && ![401, 403, 408, 429].includes(e.status);
 const TIMEOUT_ENVIO_MOMENTO_MS = 60_000;
-const TIMEOUT_ENVIO_PERFORMANCE_MS = 120_000;
+const TIMEOUT_ENVIO_PERFORMANCE_MS = 600_000;
 const FILAS_NA_MEMORIA = 3;
 const OURO = '#ffd45e';
 /** Microfone na gravação: nível (mais baixo que o instrumental), quanto a porta segura aberta depois da última voz e o resquício com eco ligado. */
@@ -514,7 +516,7 @@ class GravadorMomentos {
       void ctx?.close().catch(() => undefined);
     };
     const temAudio = trilhas.some((t) => t.kind === 'audio');
-    const opcoes: MediaRecorderOptions = { mimeType: this.mime, videoBitsPerSecond: BITRATE_VIDEO };
+    const opcoes: MediaRecorderOptions = { mimeType: this.mime, videoBitsPerSecond: BITRATE_INTEIRA };
     if (temAudio) opcoes.audioBitsPerSecond = BITRATE_AUDIO;
     let rec: MediaRecorder;
     try { rec = new MediaRecorder(new MediaStream(trilhas), opcoes); }

@@ -5,7 +5,7 @@ import { MAX_BYTES_PERFORMANCE, caminhoPerformance } from '../caminho';
 
 export const dynamic = 'force-dynamic';
 
-/** Rede lenta e arquivo grande (até 400 MB): a URL assinada vale por 30 min. */
+/** Rede lenta e arquivo grande (até 400 MB): a URL assinada vale por 30 min e vai direto à VPS (o Cloudflare barra acima de 100 MB). */
 const VALIDADE_S = 30 * 60;
 
 /**
@@ -22,5 +22,5 @@ export const POST = route(async (req) => {
   let pathname: string;
   try { pathname = caminhoPerformance(Number(rows[0].ano), filaId, sufixo()); }
   catch { throw new HttpError(400, 'Não consegui montar o arquivo.'); }
-  return ok(urlDeEnvio(pathname, 'video/webm', MAX_BYTES_PERFORMANCE, VALIDADE_S));
+  return ok(urlDeEnvio(pathname, 'video/webm', MAX_BYTES_PERFORMANCE, VALIDADE_S, true));
 });

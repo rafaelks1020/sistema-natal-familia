@@ -9,7 +9,10 @@ import { HttpError } from '@/app/lib/api';
 // Nada é sobrescrito: cada envio tem caminho único (o cache é "immutable").
 
 export const BASE_ARQUIVOS = 'https://arquivos.natalemfamilia.com.br';
-/** Endereço antigo (sslip), ainda servido pela VPS: aceito para apagar arquivos enviados antes da troca. */
+/**
+ * Endereço direto da VPS (sslip), sem o Cloudflare no meio. Aceito para apagar arquivos antigos e usado para ENVIAR arquivo
+ * grande: o Cloudflare recusa envio acima de 100 MB, e uma música de 7 minutos passa disso. A leitura é sempre pelo domínio.
+ */
 const BASE_ANTIGA = 'https://natal.169-58-196-17.sslip.io';
 
 function chave(): Buffer {
@@ -32,12 +35,12 @@ export function caminhoDaUrl(url: string): string | null {
 }
 
 /** URL assinada para enviar UM arquivo (PUT com o Content-Type igual a `tipo`, até `max` bytes), válida por `validadeS` segundos. */
-export function urlDeEnvio(caminho: string, tipo: string, max: number, validadeS = 15 * 60): { uploadUrl: string; url: string; pathname: string } {
+export function urlDeEnvio(caminho: string, tipo: string, max: number, validadeS = 15 * 60, direto = false): { uploadUrl: string; url: string; pathname: string } {
   if (!/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(caminho) || caminho.includes('..') || caminho.includes('//')) throw new Error(`caminho inválido: ${caminho}`);
   const exp = Math.floor(Date.now() / 1000) + validadeS;
   const s = assinar(`PUT\n${caminho}\n${tipo}\n${max}\n${exp}`);
   const q = new URLSearchParams({ p: caminho, t: tipo, max: String(max), exp: String(exp), s });
-  return { uploadUrl: `${BASE_ARQUIVOS}/envio?${q}`, url: urlPublica(caminho), pathname: caminho };
+  return { uploadUrl: `${direto ? BASE_ANTIGA : BASE_ARQUIVOS}/envio?${q}`, url: urlPublica(caminho), pathname: caminho };
 }
 
 /** Envia do próprio servidor (rotas que recebem multipart). Devolve a URL pública. */
