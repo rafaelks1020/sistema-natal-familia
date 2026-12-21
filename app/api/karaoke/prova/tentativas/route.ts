@@ -2,11 +2,16 @@ import { route, ok, requireUser, readJson, HttpError, toInt } from '@/app/lib/ap
 import { transaction } from '@/app/lib/db';
 import { edicaoAtual } from '@/app/lib/edicao';
 import { tentativaPermitida } from '@/app/telao/karaoke/prova';
-import { pontuarEstudio, prepararNotas, estrelasEstudio, type NotaEstudio, type Quadro } from '@/app/telao/karaoke/pontuacao';
+import { LATENCIA_MAX_MS, LATENCIA_PADRAO_MS, pontuarEstudio, prepararNotas, estrelasEstudio, type NotaEstudio, type Quadro } from '@/app/telao/karaoke/pontuacao';
 import type { FaseProva } from '@/app/telao/karaoke/prova-tipos';
 import { processarLote } from '@/app/telao/karaoke/prova-seguranca';
 import { carregarTentativas, classificacaoProva, comMigracao, configProva, detalhesPublicos, encerrarTentativa, recuperarInterrompidas, semCache, travar } from '../_dados';
 export const dynamic = 'force-dynamic';
+
+/** Fora da faixa ou ausente: o atraso padrão do karaokê. */
+function latenciaDaProva(v: unknown): number {
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= LATENCIA_MAX_MS ? Math.round(v) : LATENCIA_PADRAO_MS;
+}
 
 export const POST = route(comMigracao(async (req) => {
   const me = await requireUser();
@@ -47,11 +52,13 @@ export const POST = route(comMigracao(async (req) => {
         (ano,user_id,catalogo_id,video_id,titulo,canal,duracao_s,miniatura,faixa,artista,modo,status,iniciado_em)
         VALUES ($1,$2,$3,$4,$5,'Prova oficial',$6,$7,$8,$9,'estudio','cantando',NOW()) RETURNING id`,
       [ano, userId, musica, `estudio-${musica}`, `${m.faixa} - ${m.artista}`, Math.round(m.duracao_ms / 1000), m.capa_url, m.faixa, m.artista]);
-      const vazio = pontuarEstudio([], m.notas, 140, 0, { nivel: 'dificil', limiar: 0.008, explicar: true });
+      // Atraso medido no telão (Medir atraso). Fica preso à tentativa desde o início: nenhum lote consegue mudar depois.
+      const latencia = latenciaDaProva(body.latencia_ms);
+      const vazio = pontuarEstudio([], m.notas, latencia, 0, { nivel: 'dificil', limiar: 0.008, explicar: true });
       const { rows } = await q<{ id: string }>(`INSERT INTO karaoke_prova_tentativas
         (ano,user_id,catalogo_id,fase,fila_id,controlador_id,nota,detalhes)
         VALUES ($1,$2,$3,$4,$5,$6,0,$7::jsonb) RETURNING id`,
-      [ano, userId, musica, fase, filas[0].id, me.id, JSON.stringify({ ...vazio.detalhes, resumo: vazio.resumo, linhas: vazio.linhas, prova: true, fase, nivel: 'dificil', _quadros: [] })]);
+      [ano, userId, musica, fase, filas[0].id, me.id, JSON.stringify({ ...vazio.detalhes, resumo: vazio.resumo, linhas: vazio.linhas, prova: true, fase, nivel: 'dificil', latencia_ms: latencia, _quadros: [] })]);
       return { id: Number(rows[0].id), fila_id: Number(filas[0].id), fase };
     }
     if (!['parcial','terminar','abandonar'].includes(String(body.acao))) throw new HttpError(400, 'Ação inválida.');
@@ -73,8 +80,9 @@ export const POST = route(comMigracao(async (req) => {
     const quadros = [...anteriores,...novos];
     if (quadros.length > 60000) throw new HttpError(400, 'Limite de duração da tentativa excedido.');
     // Sempre usa TODAS as notas, inclusive as ainda não cantadas. Sem bônus por gestos.
-    const resultado = pontuarEstudio(quadros, t.notas, 140, 0, { nivel: 'dificil', limiar: 0.008, explicar: true });
-    const detalhes = { ...resultado.detalhes, resumo: resultado.resumo, linhas: resultado.linhas, prova: true, fase: t.fase, nivel: 'dificil', _quadros: quadros };
+    const latencia = latenciaDaProva(t.detalhes.latencia_ms);
+    const resultado = pontuarEstudio(quadros, t.notas, latencia, 0, { nivel: 'dificil', limiar: 0.008, explicar: true });
+    const detalhes = { ...resultado.detalhes, resumo: resultado.resumo, linhas: resultado.linhas, prova: true, fase: t.fase, nivel: 'dificil', latencia_ms: latencia, _quadros: quadros };
     await q(`UPDATE karaoke_prova_tentativas SET nota = $2,detalhes = $3::jsonb,ultima_atividade_em = NOW() WHERE id = $1`, [id, resultado.nota, JSON.stringify(detalhes)]);
     await q('UPDATE karaoke_fila SET parcial = $2 WHERE id = $1', [t.fila_id, resultado.resumo.pontos]);
     const interrompida = t.fila_status !== 'cantando';

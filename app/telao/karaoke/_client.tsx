@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import QRCode from 'qrcode';
 import { Camera, CameraOff, FastForward, Mic, MicOff, Pause, Play, Rewind, SkipForward, Star, Volume2, VolumeX, Repeat } from 'lucide-react';
-import { api } from '@/app/ui/client';
+import { ErroApi, api } from '@/app/ui/client';
 import { Confete } from '../_confete';
 import { CameraFundo, EscolhaFiltros, tirarFoto, useCameraKaraoke, useEfeitos } from './_camera';
 import { MedidorAfinacao } from './_medidor';
@@ -31,7 +31,7 @@ import ProvaTelao from './_prova';
 
 export default function KaraokeTelao({ admin, prova = false }: { admin: boolean; prova?: boolean }) {
   if (prova) return <ProvaTelao admin={admin} />;
-  return <><KaraokeLivre admin={admin} /><a href="/telao/karaoke?modo=prova" style={{ position: 'fixed', top: 48, right: 20, zIndex: 30, background: '#171b18', color: '#e6c98e', padding: 12, borderRadius: 8 }}>Prova oficial: Voz do Natal</a></>;
+  return <KaraokeLivre admin={admin} />;
 }
 
 const URL_QR = 'https://natalemfamilia.com.br/karaoke';
@@ -51,6 +51,9 @@ const LS_MOMENTOS = 'karaoke.camera.salvarMomentos';
 const LS_GRAVAR_INTEIRA = 'karaoke.camera.gravarInteira';
 const LS_NIVEL = 'karaoke.nivel';
 const LS_OFFSET_ESTUDIO = 'karaoke.estudio.offset';
+/** Notas que não subiram (internet caiu no fim da música): ficam no navegador até o servidor confirmar. */
+const LS_NOTAS_PENDENTES = 'karaoke.notas.pendentes';
+const REENVIO_NOTAS_MS = 5000;
 const PASSO_OFFSET_MS = 250;
 const OFFSET_MAX_MS = 30000;
 const ATRASO_GRAVAR_OFFSET_MS = 400;
@@ -113,6 +116,21 @@ function gravarLS(chave: string, valor: string | null) {
 
 /** Música no modo estúdio com os dados (instrumental, palavras e notas) já carregados. */
 const usaEstudio = (i: ItemFila | null | undefined): i is ItemFila & { estudio: DadosEstudio } => Boolean(i && i.modo === 'estudio' && i.estudio);
+
+type NotaPendente = { id: number } & Record<string, unknown>;
+function notasPendentes(): NotaPendente[] {
+  try {
+    const v: unknown = JSON.parse(lerLS(LS_NOTAS_PENDENTES) ?? '[]');
+    return Array.isArray(v) ? v.filter((x): x is NotaPendente => Boolean(x) && typeof x === 'object' && typeof (x as NotaPendente).id === 'number') : [];
+  } catch { return []; }
+}
+function guardarNota(corpo: NotaPendente) {
+  gravarLS(LS_NOTAS_PENDENTES, JSON.stringify([...notasPendentes().filter((x) => x.id !== corpo.id), corpo].slice(-20)));
+}
+function soltarNota(id: number) {
+  const resto = notasPendentes().filter((x) => x.id !== id);
+  gravarLS(LS_NOTAS_PENDENTES, resto.length ? JSON.stringify(resto) : null);
+}
 
 function latenciaSalva(): number {
   const bruto = lerLS(LS_LATENCIA);
@@ -284,6 +302,8 @@ function KaraokeLivre({ admin }: { admin: boolean }) {
   const gravandoRef = useRef(false);
   /** Ids da fila que não podem mais abrir contagem (vídeo com erro ou apresentação já encerrada no cliente). */
   const ignoradosRef = useRef<Set<number>>(new Set());
+  // Página recarregada com nota ainda por subir: essa apresentação já terminou, não começa de novo.
+  useEffect(() => { for (const n of notasPendentes()) ignoradosRef.current.add(n.id); }, []);
   const ocupadoRef = useRef(false);
   const seqRef = useRef(0);
   const autoRef = useRef(true);
@@ -548,6 +568,28 @@ function KaraokeLivre({ admin }: { admin: boolean }) {
     return null;
   }, [acao]);
 
+  // Reenvia as notas guardadas até o servidor confirmar. Recusa definitiva (4xx) sai da lista para não tentar para sempre.
+  useEffect(() => {
+    if (!admin) return;
+    let enviando = false;
+    const t = window.setInterval(() => {
+      const [corpo] = notasPendentes();
+      if (!corpo || enviando || ocupadoRef.current) return;
+      enviando = true;
+      void (async () => {
+        try {
+          await api('/api/karaoke/fila', { method: 'PATCH', json: corpo, signal: AbortSignal.timeout(8000) });
+          soltarNota(corpo.id);
+          avisar('A internet voltou e a nota que estava guardada foi salva.');
+          void recarregar();
+        } catch (e) {
+          if (e instanceof ErroApi && e.status >= 400 && e.status < 500 && ![401, 403, 408, 429].includes(e.status)) soltarNota(corpo.id);
+        } finally { enviando = false; }
+      })();
+    }, REENVIO_NOTAS_MS);
+    return () => window.clearInterval(t);
+  }, [admin, avisar, recarregar]);
+
   const iniciar = useCallback(async (id?: number) => {
     if (ocupadoRef.current || (faseRef.current !== 'ocioso' && faseRef.current !== 'proximo')) return;
     await acao({ acao: 'comecar', ...(id ? { id } : {}) });
@@ -641,7 +683,12 @@ function KaraokeLivre({ admin }: { admin: boolean }) {
     window.clearTimeout(timerNota.current);
     const foto = fotoRef.current?.id === item.id ? fotoRef.current : null;
     fotoRef.current = null;
-    void acaoComRetentativa({ acao: 'terminar', id: item.id, ...(r ? { nota: r.nota, estrelas: r.estrelas, detalhes: estudio ? { ...r.detalhes, nivel: dificuldadeRef.current } : r.detalhes } : {}), ...(resultadoEstudio?.linhas.length ? { notas_linhas: resultadoEstudio.linhas } : {}) }, 8000).then(async (novo) => {
+    const corpoFinal = { acao: 'terminar', id: item.id, ...(r ? { nota: r.nota, estrelas: r.estrelas, detalhes: estudio ? { ...r.detalhes, nivel: dificuldadeRef.current } : r.detalhes } : {}), ...(resultadoEstudio?.linhas.length ? { notas_linhas: resultadoEstudio.linhas } : {}) };
+    // Guarda antes de enviar: se a página fechar ou a internet cair agora, a nota não se perde.
+    if (r) guardarNota(corpoFinal);
+    void acaoComRetentativa(corpoFinal, 8000).then(async (novo) => {
+      if (novo) soltarNota(item.id);
+      else if (r) avisar('Sem internet agora. A nota está guardada e sobe sozinha quando voltar.');
       if (foto) void enviarFoto(foto, r ? r.nota : null);
       if (novo && !antes && item.batalha_id && item.batalha_rodada === 2) {
         try {
@@ -1262,6 +1309,8 @@ function KaraokeLivre({ admin }: { admin: boolean }) {
     {fase === 'batalha' && batalha ? <BatalhaCena batalha={batalha} onContinuar={sairDaNota} /> : null}
     {fase === 'proximo' ? <ProximoCantor ultimo={resultado?.item ?? null} proximo={proximo} seguintes={estado?.fila.slice(1, 4) ?? []} contagem={auto && !modoPlacar ? contagem : null} qr={qr} onComecar={proximo ? () => void iniciar() : undefined} /> : null}
     {fase === 'ocioso' || fase === 'pulando' ? cartazOcioso() : null}
+
+    {admin && fase === 'ocioso' ? <a href="/telao/karaoke?modo=prova" className={styles.linkProva}>Prova oficial: Voz do Natal</a> : null}
 
     {aviso ? <p className={styles.aviso} role="status">{aviso}</p> : null}
 

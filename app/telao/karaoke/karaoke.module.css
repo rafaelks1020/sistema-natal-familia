@@ -30,10 +30,12 @@
 .miniatura { width: 30vmin; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 1.4vmin; box-shadow: 0 2vmin 6vmin rgba(0, 0, 0, 0.6); }
 .proxLinha { display: flex; align-items: center; justify-content: center; gap: 6vmin; width: 100%; max-width: 170vmin; }
 .proxTexto { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1.6vmin; align-items: flex-start; text-align: left; }
-.proxQr { flex: none; width: 24vmin; padding: 1.6vmin; border-radius: 2vmin; background: rgba(23, 27, 24, 0.85); border: 0.2vmin solid rgba(243, 235, 220, 0.2); display: flex; flex-direction: column; gap: 1vmin; text-align: center; }
+.proxQr { flex: none; width: 31vmin; padding: 1.6vmin; border-radius: 2vmin; background: rgba(23, 27, 24, 0.85); border: 0.2vmin solid rgba(243, 235, 220, 0.2); display: flex; flex-direction: column; gap: 1vmin; text-align: center; }
 .proxQr img { width: 100%; aspect-ratio: 1; border-radius: 1vmin; display: block; }
 .qrTexto { font-size: 2vmin; font-weight: 800; line-height: 1.2; }
-.qrLink { font-size: 1.6vmin; font-weight: 700; color: #bfa577; }
+.qrLink { font-size: 1.6vmin; font-weight: 700; color: #bfa577; overflow-wrap: anywhere; }
+/* Atalho da Prova: só na tela de espera, para nunca cobrir o placar. */
+.linkProva { position: absolute; z-index: 7; top: 2.4vmin; right: 3vmin; min-height: 44px; display: inline-flex; align-items: center; padding: 0 2vmin; border-radius: 999px; border: 0.2vmin solid rgba(191, 165, 119, 0.6); background: rgba(23, 27, 24, 0.85); color: #e6c98e; font-size: max(15px, 1.8vmin); font-weight: 700; }
 .proximos { list-style: none; margin: 1vmin 0 0; padding: 0; display: flex; flex-direction: column; gap: 0.8vmin; font-size: 2.4vmin; color: #cfc6b6; }
 .proximos b { color: #bfa577; margin-right: 1.2vmin; font-variant-numeric: tabular-nums; }
 .rankingMini { display: flex; flex-wrap: wrap; justify-content: center; gap: 1.4vmin; list-style: none; margin: 1vmin 0 0; padding: 0; }
@@ -223,6 +225,12 @@
 .momentosFaixa ul { display: flex; flex-wrap: wrap; gap: 1vmin; margin: 0; padding: 0; list-style: none; }
 .momentosFaixa li { width: 9vmin; aspect-ratio: 16 / 9; border-radius: 0.6vmin; overflow: hidden; background: #000; border: 0.2vmin solid rgba(255, 214, 120, 0.8); box-shadow: 0 1vmin 3vmin rgba(0, 0, 0, 0.6); }
 .momentosFaixa img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* TV deitada: as miniaturas ficam na sobra à esquerda do cartão da nota, em uma coluna, sem entrar por baixo dele. */
+@media (orientation: landscape) {
+  .momentosFaixa { max-width: calc((100vw - min(138vmin, 92vw)) / 2 - 5vmin); }
+  .momentosFaixa li { width: 100%; max-width: 14vmin; }
+  .momentosFaixa li:nth-child(n + 6) { display: none; }
+}
 .momentosContagem { margin: 0; font-size: 2.2vmin; font-weight: 800; color: #ffd45e; text-shadow: 0 0.3vmin 1.2vmin rgba(0, 0, 0, 0.9); }
 
 /* ---------- controles que somem com o mouse parado ---------- */

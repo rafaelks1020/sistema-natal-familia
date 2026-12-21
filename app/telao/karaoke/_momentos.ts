@@ -7,7 +7,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { MAX_BYTES_PERFORMANCE, MIN_BYTES_PERFORMANCE } from '@/app/api/karaoke/performance/caminho';
-import { api } from '@/app/ui/client';
+import { ErroApi, api } from '@/app/ui/client';
 import {
   COMBO_CLIPE, PASSO_SEGMENTO_MS, PERFEICAO_FRASE, POS_ROLL_MS, PlanejadorMomentos, ROTULO_MOTIVO, VIDA_SEGMENTO_MS,
   escolherSegmento, quebrarPalavras, type LinhaProgresso, type Motivo,
@@ -35,8 +35,11 @@ const BITRATE_VIDEO = 2_500_000;
 const BITRATE_AUDIO = 128_000;
 const TIMESLICE_MS = 1000;
 const MIN_BYTES_CLIPE = 20_000;
-const TENTATIVAS_ENVIO = 2;
-const INTERVALO_ENVIO_MS = 2000;
+/** Internet instável na festa: insiste por uns 4 minutos (o vídeo fica na memória) antes de desistir. */
+const TENTATIVAS_ENVIO = 7;
+const intervaloEnvio = (t: number) => [2000, 5000, 15_000, 45_000, 60_000, 120_000][t - 1] ?? 120_000;
+/** O servidor recusou de vez (4xx): repetir não adianta. */
+const recusaDefinitiva = (e: unknown) => e instanceof ErroApi && e.status >= 400 && e.status < 500 && ![401, 403, 408, 429].includes(e.status);
 const TIMEOUT_ENVIO_MOMENTO_MS = 60_000;
 const TIMEOUT_ENVIO_PERFORMANCE_MS = 120_000;
 const FILAS_NA_MEMORIA = 3;
@@ -763,12 +766,12 @@ class GravadorMomentos {
     } finally { this.enviando = false; }
   }
 
-  /** URL assinada pelo servidor, envio direto ao armazenamento (sem passar o arquivo pela Vercel) e registro. 2 tentativas. */
+  /** URL assinada pelo servidor, envio direto ao armazenamento (sem passar o arquivo pela Vercel) e registro. Insiste se a internet cair. */
   private async enviar(item: ItemEnvio): Promise<boolean> {
     let enviou = false;
     try {
       for (let t = 0; t < TENTATIVAS_ENVIO; t++) {
-        if (t > 0) await esperar(INTERVALO_ENVIO_MS);
+        if (t > 0) await esperar(intervaloEnvio(t));
         try {
           const { uploadUrl, url } = await api<{ uploadUrl: string; url: string }>('/api/karaoke/momentos/upload', { method: 'POST', json: { fila_id: item.filaId, tipo: item.tipo }, signal: AbortSignal.timeout(TIMEOUT_ENVIO_MOMENTO_MS) });
           const r = await fetch(uploadUrl, { method: 'PUT', headers: { 'Content-Type': item.tipo === 'foto' ? 'image/jpeg' : 'video/webm' }, body: item.blob, signal: AbortSignal.timeout(TIMEOUT_ENVIO_MOMENTO_MS) });
@@ -776,7 +779,7 @@ class GravadorMomentos {
           await api('/api/karaoke/momentos', { method: 'POST', json: { fila_id: item.filaId, tipo: item.tipo, url, ms: item.ms, duracao_ms: item.duracao_ms, motivo: item.motivo }, signal: AbortSignal.timeout(TIMEOUT_ENVIO_MOMENTO_MS) });
           enviou = true;
           return true;
-        } catch (e) { console.error('karaoke: envio do momento', e); }
+        } catch (e) { console.error('karaoke: envio do momento', e); if (recusaDefinitiva(e)) break; }
       }
       return false;
     } finally {
@@ -796,7 +799,7 @@ class GravadorMomentos {
     let enviou = false;
     try {
       for (let t = 0; t < TENTATIVAS_ENVIO; t++) {
-        if (t > 0) await esperar(INTERVALO_ENVIO_MS);
+        if (t > 0) await esperar(intervaloEnvio(t));
         try {
           if (!destino) {
             const arquivo = corpo;
@@ -813,7 +816,7 @@ class GravadorMomentos {
           await api('/api/karaoke/performance', { method: 'POST', json: { fila_id: filaId, url: destino.url }, signal: AbortSignal.timeout(TIMEOUT_ENVIO_PERFORMANCE_MS) });
           enviou = true;
           return;
-        } catch (e) { console.error('karaoke: envio da apresentação', e); }
+        } catch (e) { console.error('karaoke: envio da apresentação', e); if (recusaDefinitiva(e)) break; }
       }
     } finally {
       if (!enviou) corpo = null;
@@ -833,7 +836,7 @@ class GravadorMomentos {
     this.reelPedido.add(filaId);
     void (async () => {
       for (let t = 0; t < TENTATIVAS_ENVIO; t++) {
-        if (t > 0) await esperar(INTERVALO_ENVIO_MS);
+        if (t > 0) await esperar(intervaloEnvio(t));
         try { await api('/api/karaoke/fila', { method: 'PATCH', json: { acao: 'reel', id: filaId } }); return; }
         catch (err) { console.error('karaoke: pedido do vídeo de melhores momentos', err); }
       }

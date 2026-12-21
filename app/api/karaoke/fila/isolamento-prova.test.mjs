@@ -18,7 +18,7 @@ const prova = compilar('../../../telao/karaoke/prova.ts');
 const oculto = (query) => compilar('../_oculto.ts', { '@/app/telao/karaoke/prova': prova, '@/app/lib/db': { query } });
 const toInt = (n) => Number(n);
 
-function ambienteFila({ admin = false, gami = [], presos = [], batalhaRemovida = null } = {}) {
+function ambienteFila({ admin = false, gami = [], presos = [], batalhaRemovida = null, encerrada = false, provisoria = [] } = {}) {
   const chamadas = [];
   const q = async (sql, params = []) => {
     chamadas.push({ sql, params });
@@ -27,6 +27,8 @@ function ambienteFila({ admin = false, gami = [], presos = [], batalhaRemovida =
     if (sql.includes("SELECT id FROM karaoke_fila WHERE ano = $1 AND status = 'cantando'")) return { rows: [{ id: 5 }] };
     if (sql.includes('SELECT status FROM karaoke_fila')) return { rows: [{ status: 'fila' }] };
     if (sql.includes('SELECT batalha_id, batalha_rodada')) return { rows: [{ batalha_id: null, batalha_rodada: null }] };
+    if (sql.includes('LEFT JOIN karaoke_notas n ON n.fila_id = f.id') && sql.includes('provisoria')) return { rows: provisoria };
+    if (encerrada && sql.includes('RETURNING user_id') && sql.includes("status = 'cantando'")) return { rows: [] };
     if (sql.includes('RETURNING user_id')) return { rows: [{ user_id: 1, dueto_user_id: null }] };
     if (sql.includes('DELETE FROM karaoke_fila')) return { rows: [{ batalha_id: batalhaRemovida }] };
     if (sql.includes('RETURNING batalha_id')) return { rows: [{ batalha_id: null }] };
@@ -107,7 +109,7 @@ test('comecar grava a nota do parcial e só pula quem não tem placar', async ()
   assert.match(feitas[0].sql, /NOT EXISTS \(SELECT 1 FROM karaoke_prova_tentativas pt WHERE pt\.fila_id = karaoke_fila\.id AND pt\.status = 'cantando'\)/);
   const notas = a.chamadas.filter((c) => c.sql.includes('INSERT INTO karaoke_notas'));
   assert.equal(notas.length, 1);
-  assert.deepEqual(notas[0].params, [9, 42, 2, null]);
+  assert.deepEqual(notas[0].params, [9, 42, 2, '{"provisoria":true}']);
   const pulada = a.chamadas.find((c) => c.sql.includes("SET status = 'pulada'"));
   assert.match(pulada.sql, /parcial IS NULL/);
   assert.match(pulada.sql, /pt\.status = 'cantando'/);
@@ -143,4 +145,17 @@ test('placar da família no período oculto exclui as apresentações da Prova; 
     const placar = chamadas.find((c) => c.sql.includes('JOIN karaoke_notas'));
     assert.equal(placar.params[1], esperado); assert.match(placar.sql, /NOT \(\$2::boolean AND EXISTS \(SELECT 1 FROM karaoke_prova_tentativas/);
   }
+});
+
+test('nota inteira que chega atrasada (internet caiu no fim) substitui a provisória e só soma a diferença no time', async () => {
+  const a = ambienteFila({ admin: true, encerrada: true, provisoria: [{ nota: 7 }] });
+  await a.PATCH({ json: async () => ({ acao: 'terminar', id: 9, nota: 93, estrelas: 5, detalhes: { nivel: 'normal' } }) });
+  assert.deepEqual(a.chamadas.find((c) => c.sql.includes('INSERT INTO karaoke_notas')).params, [9, 93, 5, '{"nivel":"normal"}']);
+  assert.equal(a.chamadas.find((c) => c.sql.includes('UPDATE party_teams')).params[0], 8);
+});
+
+test('nota definitiva já gravada não é trocada por um reenvio', async () => {
+  const a = ambienteFila({ admin: true, encerrada: true });
+  await assert.rejects(a.PATCH({ json: async () => ({ acao: 'terminar', id: 9, nota: 93, estrelas: 5 }) }), (e) => e.status === 409);
+  assert.ok(!a.chamadas.some((c) => c.sql.includes('INSERT INTO karaoke_notas')));
 });

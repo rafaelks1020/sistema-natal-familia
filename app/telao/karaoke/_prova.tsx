@@ -6,7 +6,7 @@ import { useAfinacao } from './_pitch';
 import { PalcoEstudio } from './_estudio';
 import TentativasAdmin from './_prova-admin';
 import { Confete } from '../_confete';
-import { HZ_MAX, HZ_MIN, PontuacaoAoVivo, hzParaMidi, type EventoAoVivo, type Quadro, type ResultadoEstudio } from './pontuacao';
+import { HZ_MAX, HZ_MIN, LATENCIA_MAX_MS, LATENCIA_PADRAO_MS, PontuacaoAoVivo, hzParaMidi, type EventoAoVivo, type Quadro, type ResultadoEstudio } from './pontuacao';
 import type { DadosEstudio, MusicaCatalogo } from './tipos';
 import type { ConfigProva, MusicaProva, PainelProva, StatusProva } from './prova-tipos';
 import styles from './_prova.module.css';
@@ -20,6 +20,16 @@ const valorDataSP = (s: string) => {
   const p = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(s));
   return p.replace(' ', 'T');
 };
+
+/** Microfone, eco e atraso já escolhidos no karaokê livre deste telão valem também na Prova. */
+function lerPreferencia(chave: string): string | null {
+  try { return window.localStorage.getItem(chave); } catch { return null; }
+}
+function atrasoDoTelao(): number {
+  const bruto = lerPreferencia('karaoke.estudio.latencia');
+  const n = Number(bruto);
+  return bruto !== null && Number.isFinite(n) && n >= 0 && n <= LATENCIA_MAX_MS ? Math.round(n) : LATENCIA_PADRAO_MS;
+}
 
 function Configuracao({ config, aoSalvar }: { config: ConfigProva | null; aoSalvar: (p: PainelProva) => void }) {
   const [catalogo, setCatalogo] = useState<MusicaCatalogo[]>([]);
@@ -74,7 +84,6 @@ export default function ProvaTelao({ admin }: { admin: boolean }) {
   const [nota, setNota] = useState<ResultadoEstudio | null>(null);
   const [abandonada, setAbandonada] = useState(false);
   const [salvando, setSalvando] = useState(false);
-  const [pontos, setPontos] = useState(0);
   const [placar, setPlacar] = useState(false);
   const [sorteando, setSorteando] = useState(false);
   const [sorteioNome, setSorteioNome] = useState('');
@@ -82,14 +91,16 @@ export default function ProvaTelao({ admin }: { admin: boolean }) {
   const audio = useRef<HTMLAudioElement>(null);
   const motor = useRef<PontuacaoAoVivo | null>(null);
   const eventos = useRef<EventoAoVivo[]>([]);
-  const latencia = useRef(140);
+  const latencia = useRef(LATENCIA_PADRAO_MS);
   const offset = useRef(0);
   const tentativa = useRef<{ id: number } | null>(null);
   const abrindo = useRef(false);
   const quadros = useRef<Quadro[]>([]);
   const ultimoEnviado = useRef(-1);
   const requisicao = useRef<Promise<RespostaNota> | null>(null);
-  const pitch = useAfinacao(null, { cancelarEco: true });
+  const [microfone] = useState<string | null>(() => lerPreferencia('karaoke.mic.dispositivo'));
+  const [eco] = useState(() => lerPreferencia('karaoke.mic.eco') !== '0');
+  const pitch = useAfinacao(microfone, { cancelarEco: eco });
   const { definirOuvinte, definirModoEstudio, iniciarGravacao, pararGravacao } = pitch;
   const carregar = useCallback(async () => { const d = await api<PainelProva>('/api/karaoke/prova'); setPainel(d); return d; }, []);
   const mudarEtapa = useCallback((e: Etapa) => { etapaRef.current = e; setEtapa(e); }, []);
@@ -170,7 +181,6 @@ export default function ProvaTelao({ admin }: { admin: boolean }) {
   useEffect(() => {
     const timer = window.setInterval(() => {
       if (etapaRef.current !== 'cantando') return;
-      setPontos(motor.current?.estado().pontos ?? 0);
       void enviar('parcial').then((r) => {
         if (r && r.status !== 'cantando') { setErro('A tentativa foi encerrada por perda de conexão. O último parcial salvo ficou valendo.'); mudarEtapa('nota'); audio.current?.pause(); pararGravacao(); setNota(r.resultado ?? motor.current?.resultado(0, true) ?? null); setAbandonada(r.status === 'abandonada'); void carregar(); }
       }).catch((e: Error) => setErro(`Sem confirmação do telão: ${e.message}`));
@@ -200,8 +210,9 @@ export default function ProvaTelao({ admin }: { admin: boolean }) {
   };
   const comecar = async () => {
     if (!musica || pitch.status !== 'ativo') return;
-    quadros.current = []; ultimoEnviado.current = -1; eventos.current = []; setPontos(0); setErro('');
-    motor.current = new PontuacaoAoVivo(musica.notas, { nivel: 'dificil', latenciaMs: 140, offsetMs: 0, limiar: 0.008 });
+    quadros.current = []; ultimoEnviado.current = -1; eventos.current = []; setErro('');
+    latencia.current = atrasoDoTelao();
+    motor.current = new PontuacaoAoVivo(musica.notas, { nivel: 'dificil', latenciaMs: latencia.current, offsetMs: 0, limiar: 0.008 });
     mudarEtapa('abrindo');
     const a = audio.current;
     if (!a) return;
@@ -212,7 +223,7 @@ export default function ProvaTelao({ admin }: { admin: boolean }) {
     if (etapaRef.current !== 'abrindo' || abrindo.current) return;
     abrindo.current = true; audio.current?.pause();
     try {
-      const t = await api<{ id: number }>('/api/karaoke/prova/tentativas', { method: 'POST', json: { acao: 'iniciar', user_id: userId, catalogo_id: musica?.id } });
+      const t = await api<{ id: number }>('/api/karaoke/prova/tentativas', { method: 'POST', json: { acao: 'iniciar', user_id: userId, catalogo_id: musica?.id, latencia_ms: latencia.current } });
       tentativa.current = t;
       mudarEtapa('cantando');
       if (audio.current) audio.current.currentTime = 0;
@@ -236,7 +247,7 @@ export default function ProvaTelao({ admin }: { admin: boolean }) {
   const livre = etapa === 'escolha' || (etapa === 'nota' && !tentativa.current && !salvando);
   return <main className={styles.raiz}>
     <audio ref={audio} preload="auto" onPause={() => { if (etapaRef.current === 'cantando' && !audio.current?.ended) void finalizar(true); }} onPlaying={() => void aoTocar()} onEnded={() => void finalizar(false)} onError={() => { if (tentativa.current) void finalizar(true); else { mudarEtapa('regras'); setErro('Não consegui tocar o instrumental. A tentativa ainda não começou.'); } }} />
-    <header className={styles.topo}><h1 className={styles.titulo}>Voz do Natal</h1><span className={styles.oficial}>PROVA OFICIAL · DIFÍCIL</span>{livre ? <Link href="/telao/karaoke">Karaokê livre</Link> : null}</header>
+    <header className={styles.topo}><h1 className={styles.titulo}>Voz do Natal</h1>{etapa === 'cantando' ? null : <span className={styles.oficial}>PROVA OFICIAL · DIFÍCIL</span>}{livre ? <Link href="/telao/karaoke">Karaokê livre</Link> : null}</header>
     {erro ? <p className={styles.erro} role="alert">{erro}</p> : null}
     {!painel ? <p>Carregando a Prova...</p> : !c ? <p className={styles.card}>A organização ainda vai escolher as cinco músicas.</p> : <>
       {livre ? <section className={styles.card}>
@@ -270,7 +281,7 @@ export default function ProvaTelao({ admin }: { admin: boolean }) {
         </div>{pitch.erro ? <p role="alert">{pitch.erro}</p> : null}
       </section> : null}
       {etapa === 'cantando' && musica ? <section className={styles.palco} aria-label="Tentativa oficial em andamento">
-        <header><b className={styles.oficial}>OFICIAL</b><p>{nome} · {musica.faixa} · {pontos.toLocaleString('pt-BR')} pontos</p></header>
+        <header><b className={styles.oficial}>PROVA OFICIAL</b><p>{nome} · {musica.faixa}</p></header>
         <PalcoEstudio linhas={musica.palavras.linhas} notas={musica.notas} lerMs={lerMs} historico={pitch.historico} latenciaRef={latencia} offsetRef={offset} rodando={rodando} motor={motor} eventos={eventos} micAtivo={lerMic} />
       </section> : null}
       {etapa === 'cantando' ? <button type="button" onClick={() => void finalizar(true)}>Parar e registrar nota parcial (sem segunda chance)</button> : null}

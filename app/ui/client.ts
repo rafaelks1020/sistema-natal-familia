@@ -77,7 +77,9 @@ export async function api<T = any>(
     }
     return data as T;
   } catch (e) {
-    if (estourou) throw new ErroApi('Demorou demais. Confira a internet e tente de novo.', 0);
+    if (estourou || (e as Error)?.name === 'TimeoutError') throw new ErroApi('Demorou demais. Confira a internet e tente de novo.', 0);
+    // O navegador fala inglês quando a rede cai ("Failed to fetch").
+    if (e instanceof TypeError) throw new ErroApi('Sem internet agora. Confira a conexão e tente de novo.', 0);
     throw e;
   } finally {
     clearTimeout(timer);

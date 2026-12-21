@@ -152,8 +152,9 @@ async function lerFilaOrdenada(q: Q, ano: number) {
 }
 
 /** Pontos para o time de quem cantou (tabelas opcionais: a migração dos times pode não existir). */
-async function pontuarTimes(ano: number, userIds: number[], nota: number) {
-  const pontos = Math.round(nota / 10);
+async function pontuarTimes(ano: number, userIds: number[], nota: number, antes = 0) {
+  // antes: nota provisória que já tinha rendido pontos (só entra a diferença).
+  const pontos = Math.round(nota / 10) - Math.round(antes / 10);
   if (pontos <= 0 || !userIds.length) return;
   try {
     await query(
@@ -175,7 +176,7 @@ function numeroEntre(valor: unknown, min: number, max: number, campo: string): n
 type CorpoEncerrar = { nota?: unknown; estrelas?: unknown; detalhes?: unknown; notas_linhas?: unknown };
 
 /** Encerra quem está cantando: grava a nota, se veio, e marca como feita. Devolve quem pontua no time. */
-async function encerrarApresentacao(q: Q, ano: number, alvo: number, corpo: CorpoEncerrar): Promise<{ userIds: number[]; nota: number } | null> {
+async function encerrarApresentacao(q: Q, ano: number, alvo: number, corpo: CorpoEncerrar): Promise<{ userIds: number[]; nota: number; antes: number } | null> {
   let notasLinhas: number[] | null = null;
   const recebidas = corpo.notas_linhas;
   if (recebidas !== undefined) {
@@ -188,10 +189,26 @@ async function encerrarApresentacao(q: Q, ano: number, alvo: number, corpo: Corp
       console.warn('[karaoke] notas_linhas não batem com os trechos da batalha, ignoradas', alvo, batalha[0].total, recebidas.length);
     } else notasLinhas = recebidas;
   }
-  const { rows } = await q<{ user_id: number; dueto_user_id: number | null }>(
+  let { rows } = await q<{ user_id: number; dueto_user_id: number | null }>(
     `UPDATE karaoke_fila SET status = 'feita', terminado_em = NOW() WHERE id = $1 AND ano = $2 AND status = 'cantando' AND ${livreDaProva('karaoke_fila.id')} RETURNING user_id, dueto_user_id`,
     [alvo, ano],
   );
+  let antes = 0;
+  if (!rows.length && corpo.nota != null) {
+    // A internet do telão caiu no fim da música e a próxima começou antes de a nota chegar: o servidor tinha fechado
+    // com o placar parcial (ou pulado, sem parcial). A nota inteira, que chega atrasada, substitui.
+    const { rows: provisoria } = await q<{ nota: number | null }>(
+      `SELECT n.nota FROM karaoke_fila f LEFT JOIN karaoke_notas n ON n.fila_id = f.id
+        WHERE f.id = $1 AND f.ano = $2 AND f.iniciado_em IS NOT NULL AND ${livreDaProva('f.id')}
+          AND ((f.status = 'feita' AND n.detalhes->>'provisoria' = 'true') OR (f.status = 'pulada' AND f.parcial IS NULL AND n.fila_id IS NULL))`,
+      [alvo, ano],
+    );
+    if (provisoria.length) {
+      antes = provisoria[0].nota ?? 0;
+      ({ rows } = await q<{ user_id: number; dueto_user_id: number | null }>(
+        `UPDATE karaoke_fila SET status = 'feita' WHERE id = $1 AND ano = $2 RETURNING user_id, dueto_user_id`, [alvo, ano]));
+    }
+  }
   if (!rows.length) throw new HttpError(409, 'Essa apresentação já foi encerrada.');
   if (notasLinhas) await q('UPDATE karaoke_fila SET notas_linhas = $1::jsonb WHERE id = $2', [JSON.stringify(notasLinhas), alvo]);
   if (corpo.nota != null && corpo.estrelas != null) {
@@ -208,15 +225,15 @@ async function encerrarApresentacao(q: Q, ano: number, alvo: number, corpo: Corp
        ON CONFLICT (fila_id) DO UPDATE SET nota = EXCLUDED.nota, estrelas = EXCLUDED.estrelas, detalhes = EXCLUDED.detalhes`,
       [alvo, nota, estrelas, detalhes],
     );
-    return { userIds: [rows[0].user_id, ...(rows[0].dueto_user_id ? [rows[0].dueto_user_id] : [])], nota };
+    return { userIds: [rows[0].user_id, ...(rows[0].dueto_user_id ? [rows[0].dueto_user_id] : [])], nota, antes };
   }
   return null;
 }
 
 /** O placar parcial é a pontuação ao vivo (0 a 10000). A nota guardada é essa pontuação em 0 a 100. */
-function notaDoParcial(parcial: number, modo: string): { nota: number; estrelas: number } {
+function notaDoParcial(parcial: number, modo: string): { nota: number; estrelas: number; detalhes: { provisoria: true } } {
   const nota = Math.min(100, Math.max(0, Math.round(Number(parcial) / 100)));
-  return { nota, estrelas: modo === 'estudio' ? estrelasEstudio(nota) : estrelasDaNota(nota) };
+  return { nota, estrelas: modo === 'estudio' ? estrelasEstudio(nota) : estrelasDaNota(nota), detalhes: { provisoria: true } };
 }
 
 export const GET = route(comMigracao(async (req) => {
@@ -415,7 +432,7 @@ export const PATCH = route(comMigracao(async (req) => {
     return ok(await estado(query, ano, me.id, true));
   }
 
-  const pontuacoes: { userIds: number[]; nota: number }[] = [];
+  const pontuacoes: { userIds: number[]; nota: number; antes: number }[] = [];
 
   await transaction(async (q) => {
     await q('SELECT pg_advisory_xact_lock(hashtext($1))', [`karaoke:${ano}`]);
@@ -534,6 +551,6 @@ export const PATCH = route(comMigracao(async (req) => {
     if (ponto) pontuacoes.push(ponto);
   });
 
-  for (const ponto of pontuacoes) await pontuarTimes(ano, ponto.userIds, ponto.nota);
+  for (const ponto of pontuacoes) await pontuarTimes(ano, ponto.userIds, ponto.nota, ponto.antes);
   return ok(await estado(query, ano, me.id, true));
 }));

@@ -47,7 +47,7 @@ export async function encerrarTentativa(q: Q, id: number, abandonada: boolean) {
       WHERE t.id = $1 AND t.status = 'cantando' FOR UPDATE OF t`, [id]);
   if (!antes[0]) return;
   const quadros = Array.isArray(antes[0].detalhes._quadros) ? antes[0].detalhes._quadros as Quadro[] : [];
-  const suspeita = analisarSuspeita(quadros, prepararNotas(antes[0].notas), antes[0].nota ?? 0);
+  const suspeita = analisarSuspeita(quadros, prepararNotas(antes[0].notas), antes[0].nota ?? 0, typeof antes[0].detalhes.latencia_ms === 'number' ? antes[0].detalhes.latencia_ms : undefined);
   const { rows } = await q<{ fila_id: string; nota: number | null; detalhes: Record<string, unknown>; fase: string }>(
     `UPDATE karaoke_prova_tentativas SET status = $2,nota = COALESCE(nota,0),terminada_em = NOW(),
       detalhes = (detalhes - '_quadros') || jsonb_build_object('abandonada',$3::boolean,'suspeita',$4::jsonb)

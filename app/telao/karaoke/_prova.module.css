@@ -10,8 +10,11 @@
 .raiz button { cursor: pointer; }
 .raiz a { color: #e6c98e; text-decoration: underline; }
 .oficial { background: #c5292d; color: #fff; padding: .6rem 1rem; border-radius: 40px; font-weight: 800; letter-spacing: .12em; }
-.palco { position: relative; height: 70dvh; overflow: hidden; }
-.palco header { position: relative; z-index: 3; text-align: center; padding: 1rem; font-size: 3vmin; }
+/* PalcoEstudio mede a própria caixa por estas duas variáveis (o karaokê livre as define em .root). Sem elas a letra sai da tela. */
+.palco { --lateral: 0px; --faixa: 0px; position: relative; height: calc(100dvh - 27vmin); min-height: 320px; margin-bottom: 2vmin; overflow: hidden; }
+.palco header { position: relative; z-index: 3; text-align: center; padding: 0; font-size: 3vmin; line-height: 1.3; max-width: 62%; margin: 0 auto; }
+.palco header b { display: inline-block; }
+.palco header p { margin-top: 1.4vmin; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .numero { font: 700 clamp(4rem, 12vmin, 10rem) Georgia, serif; color: #e6c98e; text-align: center; }
 .erro { padding: 1rem; border: 1px solid #ef7e7e; border-radius: 10px; }
 .tabela { width: 100%; text-align: left; border-collapse: collapse; }

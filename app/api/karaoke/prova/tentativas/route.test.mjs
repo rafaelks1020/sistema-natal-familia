@@ -88,6 +88,18 @@ test('parcial é calculado no servidor, ignora nota enviada e deduplica lotes', 
   assert.equal(a.tentativa.detalhes._quadros.length, 27);
   assert.equal(a.tentativa.detalhes.prova, true); assert.equal(a.tentativa.detalhes.nivel, 'dificil');
 });
+test('atraso medido no telão vale na nota da Prova; fora da faixa cai no padrão', async () => {
+  const cantar = async (latencia) => {
+    const a = ambiente(); a.tentativa.detalhes.latencia_ms = latencia;
+    // Canta as três primeiras notas certas, com 400 ms de atraso entre o som e o microfone.
+    const quadros = Array.from({ length: 100 }, (_, i) => ({ t: i * 33, m: 400 + i * 33, hz: 440 * 2 ** ((60 + 2 * Math.floor((i * 33) / 1000) - 69) / 12), clareza: .95, rms: .1 }));
+    const r = await a.enviar({ acao: 'parcial', id: 1, quadros });
+    return { nota: r.resultado.nota, guardada: a.tentativa.detalhes.latencia_ms };
+  };
+  const certo = await cantar(400); const padrao = await cantar(undefined);
+  assert.ok(certo.nota > padrao.nota, `${certo.nota} > ${padrao.nota}`);
+  assert.equal(certo.guardada, 400); assert.equal(padrao.guardada, 140); assert.equal((await cantar(9999)).guardada, 140);
+});
 test('fim antecipado vira abandono e reenvio não altera a nota', async () => {
   const a = ambiente();
   const r = await a.enviar({ acao: 'terminar', id: 1, quadros: [] });

@@ -41,7 +41,7 @@ function notaAtiva(notas: readonly NotaEstudio[], ms: number): NotaEstudio | nul
 }
 
 /** Motivos legíveis (para a organização) pelos quais a tentativa merece conferência. Vazio quando nada chama atenção. */
-export function analisarSuspeita(quadros: readonly Quadro[], notas: readonly NotaEstudio[], nota: number): string[] {
+export function analisarSuspeita(quadros: readonly Quadro[], notas: readonly NotaEstudio[], nota: number, latenciaMs: number = LIMIARES_SUSPEITA.latenciaMs): string[] {
   const L = LIMIARES_SUSPEITA;
   const motivos: string[] = [];
   const ordenados = [...quadros].sort((a, b) => a.t - b.t);
@@ -56,7 +56,7 @@ export function analisarSuspeita(quadros: readonly Quadro[], notas: readonly Not
     const erros: number[] = [];
     for (const q of voz) {
       if (typeof q.m !== 'number') continue;
-      const alvo = notaAtiva(ordemNotas, q.m - L.latenciaMs);
+      const alvo = notaAtiva(ordemNotas, q.m - latenciaMs);
       if (alvo) erros.push(centsAteNota(q.hz, alvo.midi));
     }
     if (erros.length >= 200) {
