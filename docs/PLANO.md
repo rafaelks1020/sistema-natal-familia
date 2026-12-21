@@ -243,7 +243,8 @@ Pedido do Rafael: revisar UX, UI, usabilidade e navegação, deixar a gamificaç
 - [x] 23/11: 33 telas do app abertas por link no S24 sem fechar o app e sem texto de erro; mural testado pela API (postar 5 pontos, comentar 2, apagar leva comentário, reação e pontos)
 - [ ] App: Receitas, Retrospectiva, Termos e Privacidade não foram vistas no S24 (a cortina de notificações estava aberta e o aparelho saiu do ar)
 - [ ] App: "seg" virou "segundos" na contagem do Advento (entra no próximo build)
-- [ ] Não testados: batalha e prova do karaokê, controle do telão numa TV, foto oficial, álbum com envio de foto, vaquinha com Pix de verdade
+- [x] Karaokê testado de ponta a ponta em 21/12 (robô cantando a voz original, em cópia do banco): nota, batalha, prova com final, celular, câmera, vídeos, queda de internet e música longa. Falta só ensaio com o microfone e a TV da festa
+- [ ] Não testados: controle do telão numa TV, foto oficial, álbum com envio de foto, vaquinha com Pix de verdade
 - [ ] Cuidado ao testar jogos: começar uma mímica encerra a que estiver aberta, e o recálculo pode revogar e regravar conquistas (com a data do dia). Guardar o estado antes e devolver depois
 - [ ] (R) Decidir: guardar no aparelho as respostas do servidor para o app abrir já com o conteúdo (hoje o app apaga tudo ao travar com a digital, por privacidade)
 - [ ] Ideia: avisar na hora "+5 pontos" com o total atualizado (hoje o total leva até 5 minutos, por causa do recálculo)
