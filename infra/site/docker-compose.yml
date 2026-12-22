@@ -7,6 +7,8 @@ services:
     restart: unless-stopped
     init: true
     env_file: [site.env]
+    # O Caddy guarda conexões por até 2 min; o padrão do Node (5 s) derruba antes e corta um envio de vez em quando.
+    environment: {KEEP_ALIVE_TIMEOUT: '125000'}
     mem_limit: 1000m
     volumes: [cache:/app/.next/cache]
     logging: {driver: json-file, options: {max-size: 10m, max-file: '5'}}
