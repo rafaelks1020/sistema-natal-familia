@@ -1,5 +1,7 @@
-// Natal em Família: recebe os envios (fotos, vídeos, áudios, instrumentais) e grava na Storage Box da Hetzner (/mnt/storage).
-// A leitura pública é do Caddy (file_server em /f/*). Este serviço só cuida de gravar e apagar, sempre com URL assinada pelo site.
+// Natal em Família: recebe os envios (fotos, vídeos, áudios, instrumentais) e guarda na Storage Box da Hetzner (/mnt/storage).
+// Tudo é gravado primeiro no disco da VPS (LOCAL/pendente) e mandado para a Storage Box depois: em 22/12/2026 a conexão com ela
+// travou por 3 horas e nenhuma foto entrava. Uma cópia das músicas do karaokê fica sempre em LOCAL/musicas, pelo mesmo motivo.
+// A leitura pública é do Caddy (Caddyfile.natal, /f/*): procura em pendente, depois em musicas, depois na Storage Box.
 // Assinatura: HMAC-SHA256 com chave = HMAC(SESSION_SECRET, 'natal-arquivos-v1'), a mesma conta de app/lib/arquivos.ts.
 import { createHmac, timingSafeEqual, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
@@ -9,7 +11,14 @@ import { spawn } from 'node:child_process';
 
 const PORTA = Number(process.env.PORTA || 4791);
 const RAIZ = process.env.RAIZ || '/mnt/storage/natal-em-familia';
-const TEMP = process.env.TEMP_DIR || '/home/rafael/natal-arquivos/tmp';
+const LOCAL = process.env.LOCAL_DIR || '/srv/natal-arquivos';
+const TEMP = path.join(LOCAL, 'tmp');            // mesmo disco de PENDENTE: publicar é só renomear
+const PENDENTE = path.join(LOCAL, 'pendente');   // publicado aqui, a caminho da Storage Box
+const MUSICAS = path.join(LOCAL, 'musicas');     // cópia dos instrumentais
+const APAGAR = path.join(LOCAL, 'apagar');       // o que falta apagar na Storage Box (um arquivo por caminho)
+const GUARDA_MS = Number(process.env.GUARDA_MS || 60 * 60_000); // quanto tempo a cópia local fica depois de enviada
+const PASSO_MS = Number(process.env.PASSO_MS || 5_000);
+const ESPACO_MIN = 8 * 1024 ** 3;                // com menos que isso livre, a cópia local sai assim que é enviada
 const SEGREDO = process.env.SESSION_SECRET;
 if (!SEGREDO) { console.error('SESSION_SECRET ausente'); process.exit(1); }
 const CHAVE = createHmac('sha256', SEGREDO).update('natal-arquivos-v1').digest();
@@ -38,6 +47,104 @@ function fim(res, codigo, corpo) {
   res.end(JSON.stringify(corpo));
 }
 
+const tem = (arq) => fs.access(arq).then(() => true, () => false);
+/** Não espera para sempre por um disco de rede que parou de responder. */
+function comPrazo(promessa, ms) {
+  let t;
+  return Promise.race([promessa, new Promise((_, nao) => { t = setTimeout(() => nao(Object.assign(new Error('prazo'), { code: 'PRAZO' })), ms); })])
+    .finally(() => clearTimeout(t));
+}
+/** Com a Storage Box fora do ar, responde que não existe: os nomes têm hora e sorteio, não se repetem. */
+async function jaExiste(p) {
+  if (await tem(path.join(PENDENTE, p))) return true;
+  return comPrazo(tem(path.join(RAIZ, p)), 3_000).catch(() => false);
+}
+/** Põe no ar um arquivo que já está inteiro em TEMP. */
+async function publicar(temp, p) {
+  const local = path.join(PENDENTE, p);
+  await fs.mkdir(path.dirname(local), { recursive: true });
+  await fs.chmod(temp, 0o644);
+  await fs.rename(temp, local);
+}
+
+/** Copia e só então publica (rename atômico), conferindo o tamanho. */
+async function copiar(de, para, bytes) {
+  await fs.mkdir(path.dirname(para), { recursive: true });
+  const parcial = `${para}.parcial-${randomBytes(4).toString('hex')}`;
+  try {
+    await fs.copyFile(de, parcial);
+    if ((await fs.stat(parcial)).size !== bytes) throw Object.assign(new Error('cópia incompleta'), { code: 'INCOMPLETA' });
+    await fs.rename(parcial, para);
+  } catch (e) {
+    await fs.rm(parcial, { force: true }).catch(() => {});
+    throw e;
+  }
+}
+const tamanho = (arq) => fs.stat(arq).then((s) => s.size, (e) => { if (e.code === 'ENOENT') return -1; throw e; });
+async function* arquivosDe(raiz, rel = '') {
+  for (const d of await fs.readdir(path.join(raiz, rel), { withFileTypes: true }).catch(() => [])) {
+    const r = rel ? `${rel}/${d.name}` : d.name;
+    if (d.isDirectory()) yield* arquivosDe(raiz, r);
+    else if (d.isFile()) yield r;
+  }
+}
+
+const enviados = new Map(); // caminho -> hora em que chegou à Storage Box
+async function mandar(p, apertado) {
+  const local = path.join(PENDENTE, p), destino = path.join(RAIZ, p);
+  const bytes = await tamanho(local);
+  if (bytes < 0) return;
+  if (!enviados.has(p)) {
+    if ((await tamanho(destino)) !== bytes) await copiar(local, destino, bytes);
+    // Apagado enquanto copiava: não pode ressuscitar na Storage Box.
+    if (!(await tem(local))) { await fs.rm(destino, { force: true }); return; }
+    enviados.set(p, Date.now());
+  }
+  if (!apertado && Date.now() - enviados.get(p) < GUARDA_MS) return;
+  enviados.delete(p);
+  if ((await tamanho(destino)) === bytes) await fs.rm(local, { force: true });
+}
+async function apagarPendentes() {
+  for (const nome of await fs.readdir(APAGAR).catch(() => [])) {
+    const p = caminhoSeguro(await fs.readFile(path.join(APAGAR, nome), 'utf8'));
+    if (p) await fs.rm(path.join(RAIZ, p), { force: true });
+    await fs.rm(path.join(APAGAR, nome), { force: true });
+  }
+}
+async function espelharMusicas() {
+  for (const pasta of await fs.readdir(path.join(RAIZ, 'karaoke'), { withFileTypes: true })) {
+    if (!pasta.isDirectory()) continue;
+    for (const nome of await fs.readdir(path.join(RAIZ, 'karaoke', pasta.name))) {
+      if (!/^instrumental[\w-]*\.mp3$/.test(nome)) continue;
+      const p = `karaoke/${pasta.name}/${nome}`, de = path.join(RAIZ, p), para = path.join(MUSICAS, p);
+      const bytes = await tamanho(de);
+      if (bytes > 0 && (await tamanho(para)) !== bytes) await copiar(de, para, bytes);
+    }
+  }
+}
+let storageOk = true, espelhoEm = 0;
+async function passo() {
+  try {
+    await fs.access(RAIZ);
+    await apagarPendentes();
+    const fs_ = await fs.statfs(LOCAL);
+    const apertado = fs_.bavail * fs_.bsize < ESPACO_MIN;
+    let ruim = null;
+    for await (const p of arquivosDe(PENDENTE)) {
+      // Um arquivo com problema não segura os outros; a Storage Box fora do ar para a rodada.
+      try { await mandar(p, apertado); } catch (e) { ruim = e; await fs.access(RAIZ); }
+    }
+    if (ruim) throw ruim;
+    if (Date.now() - espelhoEm > 30 * 60_000) { await espelharMusicas(); espelhoEm = Date.now(); }
+    if (!storageOk) console.log('storage voltou');
+    storageOk = true;
+  } catch (e) {
+    if (storageOk) console.error('storage falhou, os envios ficam guardados aqui', e?.code || e?.message);
+    storageOk = false;
+  }
+  setTimeout(passo, storageOk ? PASSO_MS : PASSO_MS * 4);
+}
+
 async function receber(req, res, q) {
   const p = caminhoSeguro(q.get('p'));
   const tipo = q.get('t') || '';
@@ -50,8 +157,7 @@ async function receber(req, res, q) {
   if (ct !== tipo.split(';')[0].trim().toLowerCase()) return fim(res, 415, { erro: 'Tipo de arquivo diferente do combinado.' });
   const declarado = Number(req.headers['content-length']);
   if (Number.isFinite(declarado) && declarado > max) return fim(res, 413, { erro: 'Arquivo grande demais.' });
-  const destino = path.join(RAIZ, p);
-  try { await fs.access(destino); return fim(res, 409, { erro: 'Já existe.' }); } catch { /* não existe: segue */ }
+  if (await jaExiste(p)) return fim(res, 409, { erro: 'Já existe.' });
   await fs.mkdir(TEMP, { recursive: true });
   const temp = path.join(TEMP, `${Date.now()}-${randomBytes(6).toString('hex')}`);
   let total = 0;
@@ -71,19 +177,13 @@ async function receber(req, res, q) {
     await fs.rm(temp, { force: true });
     return fim(res, estourou === true ? 413 : 400, { erro: estourou === true ? 'Arquivo grande demais.' : 'Envio vazio ou interrompido.' });
   }
-  await fs.mkdir(path.dirname(destino), { recursive: true });
-  // Disco local -> Storage Box: copia e só então publica (rename atômico dentro da Storage Box).
-  const parcial = `${destino}.parcial-${randomBytes(4).toString('hex')}`;
   try {
-    await fs.copyFile(temp, parcial);
-    await fs.rename(parcial, destino);
+    await publicar(temp, p);
   } catch (e) {
-    await fs.rm(parcial, { force: true });
     await fs.rm(temp, { force: true });
     console.error('falha ao gravar', p, e?.code);
     return fim(res, 500, { erro: 'Não consegui gravar no armazenamento.' });
   }
-  await fs.rm(temp, { force: true });
   return fim(res, 201, { ok: true, caminho: p, bytes: total });
 }
 
@@ -93,14 +193,21 @@ async function apagar(req, res, q) {
   if (!p || !Number.isFinite(exp)) return fim(res, 400, { erro: 'Parâmetros inválidos.' });
   if (!confere(`DELETE\n${p}\n${exp}`, q.get('s'))) return fim(res, 403, { erro: 'Assinatura inválida.' });
   if (exp < Date.now() / 1000) return fim(res, 403, { erro: 'Link vencido.' });
-  await fs.rm(path.join(RAIZ, p), { force: true });
+  await fs.rm(path.join(PENDENTE, p), { force: true });
+  await fs.rm(path.join(MUSICAS, p), { force: true });
+  enviados.delete(p);
+  try {
+    await comPrazo(fs.rm(path.join(RAIZ, p), { force: true }), 5_000);
+  } catch {
+    await fs.writeFile(path.join(APAGAR, createHmac('sha256', 'nome').update(p).digest('hex')), p); // apaga quando a Storage Box voltar
+  }
   return fim(res, 200, { ok: true });
 }
 
 
 // Foto do app e do site (POST /api/upload, multipart, campo "file"). A Vercel só repassa (rewrite em next.config.ts),
 // então o corpo não passa pelo limite de 4,5 MB das funções. Quem está logado é conferido no próprio site (/api/auth),
-// com o mesmo cabeçalho Authorization ou cookie que veio. A foto é reduzida aqui (1600 px, JPEG) e gravada na Storage Box.
+// com o mesmo cabeçalho Authorization ou cookie que veio. A foto é reduzida aqui (1600 px, JPEG) e guardada como as outras.
 const MAX_FOTO = 40 * 1024 * 1024;
 const SITE = 'https://natalemfamilia.com.br';
 const BASE_PUBLICA = 'https://arquivos.natalemfamilia.com.br';
@@ -164,11 +271,7 @@ async function envioApp(req, res) {
       pronto = entrada; ext = extOrig;
     }
     const caminho = `natal/${userId}/${Date.now()}-${randomBytes(5).toString('hex')}.${ext}`;
-    const destino = path.join(RAIZ, caminho);
-    await fs.mkdir(path.dirname(destino), { recursive: true });
-    const parcial = `${destino}.parcial-${randomBytes(4).toString('hex')}`;
-    await fs.copyFile(pronto, parcial);
-    await fs.rename(parcial, destino);
+    await publicar(pronto, caminho);
     return fim(res, 200, { url: `${BASE_PUBLICA}/f/${caminho}` });
   } catch (e) {
     console.error('envio do app falhou', e?.code || e?.message);
@@ -190,12 +293,15 @@ function registrarEnvio(req, res) {
   res.on('close', () => { if (!res.writableFinished) linha('cortado'); });
 }
 
+for (const d of [TEMP, PENDENTE, MUSICAS, APAGAR]) await fs.mkdir(d, { recursive: true });
+void passo();
+
 createServer((req, res) => {
   cors(req, res);
   const u = new URL(req.url, 'http://x');
   if (u.pathname === '/app-upload') registrarEnvio(req, res);
   if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
-  if (u.pathname === '/saude') return fim(res, 200, { ok: true });
+  if (u.pathname === '/saude') return fim(res, 200, { ok: true, storage: storageOk });
   if (req.method === 'POST' && u.pathname === '/app-upload') return envioApp(req, res).catch((e) => { console.error('erro', e?.message); if (!res.headersSent) fim(res, 500, { error: 'Erro interno.' }); });
   const tratar = req.method === 'PUT' && u.pathname === '/envio' ? receber : req.method === 'DELETE' && u.pathname === '/apagar' ? apagar : null;
   if (!tratar) return fim(res, 404, { erro: 'Não encontrado.' });

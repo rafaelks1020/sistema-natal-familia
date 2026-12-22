@@ -1,0 +1,41 @@
+import { createHmac, randomBytes } from 'node:crypto'; import { spawn, execSync } from 'node:child_process'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
+// Sobe uma cópia do serviço e do Caddy em portas de teste, derruba a "Storage Box" no meio e confere que nada se perde.
+// uso: node infra/natal-arquivos/teste-queda.mjs
+const AQUI=path.dirname(fileURLToPath(import.meta.url)), D=fs.mkdtempSync('/tmp/natal-queda-'), S='segredo-teste', B='http://127.0.0.1:4798'; const dorme=(ms)=>new Promise(r=>setTimeout(r,ms));
+for (const d of ['sto','loc']) fs.mkdirSync(`${D}/${d}`);
+fs.writeFileSync(`${D}/Caddyfile`,'{\n\tadmin off\n\tauto_https off\n}\n'+fs.readFileSync(AQUI+'/Caddyfile.natal','utf8').replace(/^natal\.169.*\{$/m,'http://127.0.0.1:4798 {')
+  .replaceAll('/srv/natal-arquivos',D+'/loc').replaceAll('/mnt/storage/natal-em-familia',D+'/sto').replaceAll('4791','4799'));
+fs.mkdirSync(`${D}/sto/karaoke/abba`,{recursive:true}); fs.writeFileSync(`${D}/sto/karaoke/abba/instrumental-1-a.mp3`,'musica'); fs.writeFileSync(`${D}/sto/karaoke/abba/capa.jpg`,'capa');
+const k=createHmac('sha256',S).update('natal-arquivos-v1').digest(), ass=(t)=>createHmac('sha256',k).update(t).digest('base64url');
+const env={...process.env,PORTA:'4799',RAIZ:D+'/sto',LOCAL_DIR:D+'/loc',SESSION_SECRET:S,PASSO_MS:'300',GUARDA_MS:'2500'};
+let log=''; const sobe=()=>{const p=spawn('node',[AQUI+'/servidor.mjs'],{env});p.stdout.on('data',d=>log+=d);p.stderr.on('data',d=>log+=d);return p;};
+let srv=sobe(); const cad=spawn('caddy',['run','--config',D+'/Caddyfile','--adapter','caddyfile'],{stdio:'ignore'}); await dorme(2500);
+const put=(p,corpo,t='video/webm',max=1e9)=>{const e=Math.floor(Date.now()/1000)+300;return fetch(`${B}/envio?${new URLSearchParams({p,t,max,exp:e,s:ass(`PUT\n${p}\n${t}\n${max}\n${e}`)})}`,{method:'PUT',headers:{'Content-Type':t},body:corpo});};
+const del=(p)=>{const e=Math.floor(Date.now()/1000)+300;return fetch(`${B}/apagar?${new URLSearchParams({p,exp:e,s:ass(`DELETE\n${p}\n${e}`)})}`,{method:'DELETE'});};
+const ler=async(p,h={})=>{const r=await fetch(`${B}/f/${p}`,{headers:h});return {s:r.status,cc:r.headers.get('cache-control'),ct:r.headers.get('content-type'),n:(await r.arrayBuffer()).byteLength};};
+let ok=0,mal=0; const t=(n,c,x)=>{if(c)ok++;else mal++;console.log(c?'ok  ':'ERRO',n,c?'':JSON.stringify(x));};
+const cai=()=>execSync(`chmod 000 ${D}/sto`), volta=()=>execSync(`chmod 755 ${D}/sto`);
+let r=await put('karaoke/v/a.webm',randomBytes(45e6)); t('envio de 45 MB',r.status===201,r.status);
+r=await ler('karaoke/v/a.webm'); t('lê na hora, webm, cache longo',r.s===200&&r.n===45e6&&r.ct==='video/webm'&&/immutable/.test(r.cc),r);
+r=await ler('karaoke/v/a.webm',{Range:'bytes=0-99'}); t('pedaço do vídeo',r.s===206&&r.n===100,r);
+await dorme(1500); t('chegou ao storage',fs.existsSync(D+'/sto/karaoke/v/a.webm')&&fs.statSync(D+'/sto/karaoke/v/a.webm').size===45e6);
+r=await put('karaoke/v/a.webm','x'); t('repetido é recusado',r.status===409,r.status);
+await dorme(3500); t('cópia local sai depois',!fs.existsSync(D+'/loc/pendente/karaoke/v/a.webm')); r=await ler('karaoke/v/a.webm'); t('segue lendo, agora do storage',r.s===200&&r.n===45e6,r);
+r=await put('karaoke/v/a.webm','x'); t('repetido no storage é recusado',r.status===409,r.status);
+t('música espelhada',fs.existsSync(D+'/loc/musicas/karaoke/abba/instrumental-1-a.mp3')&&!fs.existsSync(D+'/loc/musicas/karaoke/abba/capa.jpg'));
+r=await ler('nada.mp3'); t('404 não fica em cache',r.s===404&&r.cc==='no-store',r);
+cai();
+r=await ler('karaoke/abba/instrumental-1-a.mp3'); t('SEM storage: música toca',r.s===200&&r.n===6,r);
+r=await ler('karaoke/abba/capa.jpg'); t('SEM storage: erro não fica em cache',r.s>=400&&r.cc==='no-store',r);
+r=await put('natal/1/f.jpg','foto','image/jpeg'); t('SEM storage: foto entra',r.status===201,r.status);
+r=await ler('natal/1/f.jpg'); t('SEM storage: foto aparece',r.s===200&&r.n===4,r);
+r=await put('natal/1/g.jpg','foto2','image/jpeg'); await dorme(500); r=await del('natal/1/g.jpg'); t('SEM storage: apagar aceita',r.status===200,r.status); r=await ler('natal/1/g.jpg'); t('SEM storage: apagada some',r.s>=400,r);
+r=await del('karaoke/abba/capa.jpg'); t('SEM storage: apagar coisa do storage fica anotado',r.status===200&&fs.readdirSync(D+'/loc/apagar').length===2,r.status);
+r=await (await fetch(B+'/saude')).json(); t('saúde avisa',r.ok&&r.storage===false,r);
+srv.kill(); await dorme(500); srv=sobe(); await dorme(1200); r=await ler('natal/1/f.jpg'); t('reiniciou sem storage: foto continua',r.s===200,r);
+volta(); await dorme(3000);
+t('storage voltou: foto foi para lá',fs.existsSync(D+'/sto/natal/1/f.jpg')); t('storage voltou: apagadas sumiram',!fs.existsSync(D+'/sto/karaoke/abba/capa.jpg')&&!fs.existsSync(D+'/sto/natal/1/g.jpg')&&fs.readdirSync(D+'/loc/apagar').length===0);
+const v=await Promise.all(Array.from({length:12},(_,i)=>put(`karaoke/m/${i}.webm`,randomBytes(3e6)))); t('12 envios juntos',v.every(x=>x.status===201)); await dorme(1500); t('12 no storage, sem sobra',fs.readdirSync(D+'/sto/karaoke/m').length===12&&fs.readdirSync(D+'/loc/tmp').length===0,fs.readdirSync(D+'/sto/karaoke/m'));
+r=await put('../x','y'); t('caminho inválido recusado',r.status===400,r.status);
+r=await fetch(`${B}/envio?p=a&t=b&max=1&exp=9999999999&s=x`,{method:'PUT',headers:{'Content-Type':'b'},body:'1'}); t('assinatura falsa recusada',r.status===403,r.status);
+console.log(ok,'ok',mal,'erro'); console.log(log); srv.kill(); cad.kill(); fs.rmSync(D,{recursive:true,force:true}); process.exitCode=mal?1:0;

@@ -1,0 +1,43 @@
+# Bloco do Natal em Família no /etc/caddy/Caddyfile da VPS (vmi3671233). Cópia de referência: mudou lá, mudar aqui.
+natal.169-58-196-17.sslip.io, arquivos.natalemfamilia.com.br {
+	handle_path /f/* {
+		header Cache-Control "public, max-age=31536000, immutable"
+		header Access-Control-Allow-Origin "*"
+		@webm path *.webm
+		header @webm Content-Type video/webm
+		# Recém-enviado, ainda a caminho do storage
+		@pendente file {
+			root /srv/natal-arquivos/pendente
+			try_files {path}
+		}
+		handle @pendente {
+			root * /srv/natal-arquivos/pendente
+			file_server
+		}
+		# Cópia local das músicas do karaokê: não depende do storage
+		@musica file {
+			root /srv/natal-arquivos/musicas
+			try_files {path}
+		}
+		handle @musica {
+			root * /srv/natal-arquivos/musicas
+			file_server
+		}
+		handle {
+			root * /mnt/storage/natal-em-familia
+			file_server
+		}
+	}
+	handle {
+		request_body {
+			max_size 420MB
+		}
+		reverse_proxy 127.0.0.1:4791
+	}
+	# Erro nunca fica guardado no Cloudflare nem no celular
+	handle_errors {
+		header Cache-Control "no-store"
+		header Access-Control-Allow-Origin "*"
+		respond "" {err.status_code}
+	}
+}
