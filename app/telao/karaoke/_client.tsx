@@ -61,6 +61,13 @@ const ATRASO_GRAVAR_OFFSET_MS = 400;
 const ERROS_TROCAVEIS = [100, 101, 150, 153];
 const MAX_TROCAS = 4;
 const CONTAGEM_TROCA_S = 3;
+/** Falha do player no meio do vídeo (erro 5): recarrega e continua de onde parou, sem pular a vez de quem canta. */
+const ERRO_PLAYER = 5;
+/** Quanto o vídeo tem de andar entre duas falhas para a retomada valer; sem andar, desiste depois destas tentativas. */
+const RETOMADA_AVANCO_S = 5;
+const MAX_RETOMADAS_PARADAS = 2;
+/** Quem já cantou isto recebe a nota do trecho, mesmo que o vídeo não volte. */
+const NOTA_MINIMO_S = 30;
 /** Câmera: faixa da música em que vale tirar a foto do pico e ponto em que tira se não houve pico. */
 const FOTO_DE = 0.3;
 const FOTO_ATE = 0.9;
@@ -80,7 +87,7 @@ const formatarOffset = (ms: number) => `${ms > 0 ? '+' : ''}${(ms / 1000).toFixe
 
 // ---------- YouTube IFrame API (só os pedaços usados) ----------
 interface YTPlayer {
-  loadVideoById(id: string): void; playVideo(): void; pauseVideo(): void; stopVideo(): void;
+  loadVideoById(id: string, inicioS?: number): void; playVideo(): void; pauseVideo(): void; stopVideo(): void;
   getPlayerState(): number; getDuration(): number; getCurrentTime(): number; destroy(): void;
 }
 interface YTNamespace {
@@ -333,6 +340,9 @@ function KaraokeLivre({ admin }: { admin: boolean }) {
   const timerAudioRef = useRef<number | undefined>(undefined);
   const relogioRef = useRef({ v: 0, w: 0, saida: 0 });
   const trocasRef = useRef<Map<number, number>>(new Map());
+  /** Última posição boa do vídeo (s): depois de um erro o player responde 0. */
+  const posVideoRef = useRef(0);
+  const retomadaRef = useRef({ id: 0, pos: -1, paradas: 0 });
 
   useEffect(() => { autoRef.current = auto; micRef.current = pitch.status === 'ativo'; latenciaRef.current = latenciaMs; salvarMomentosRef.current = salvarMomentos; camAtivaRef.current = camAtiva; });
 
@@ -358,7 +368,7 @@ function KaraokeLivre({ admin }: { admin: boolean }) {
     } else {
       const p = playerRef.current;
       if (!p || !prontoRef.current) return r.saida;
-      try { v = p.getCurrentTime() * 1000; rodando = p.getPlayerState() === PLAYING; } catch { return r.saida; }
+      try { v = p.getCurrentTime() * 1000; rodando = p.getPlayerState() === PLAYING; if (rodando && v > 0) posVideoRef.current = v / 1000; } catch { return r.saida; }
     }
     const agora = performance.now();
     if (v !== r.v) { r.v = v; r.w = agora; }
@@ -437,7 +447,7 @@ function KaraokeLivre({ admin }: { admin: boolean }) {
       a.play().catch(() => avisar('O navegador bloqueou o som. Toque na tela e aperte Continuar.'));
       return;
     }
-    const comecar = () => { mudarFase('cantando'); playerRef.current?.loadVideoById(item.video_id); };
+    const comecar = () => { posVideoRef.current = 0; mudarFase('cantando'); playerRef.current?.loadVideoById(item.video_id); };
     if (playerRef.current && prontoRef.current) { comecar(); return; }
     window.clearInterval(timerEspera.current);
     timerEspera.current = window.setInterval(() => {
@@ -654,7 +664,7 @@ function KaraokeLivre({ admin }: { admin: boolean }) {
     // Encerrar antes do fim: a nota considera só o trecho que tocou.
     const estudio = usaEstudio(item);
     const a = audioRef.current;
-    const tocouMs = antes ? ((estudio ? a?.currentTime : playerRef.current?.getCurrentTime()) || 0) * 1000 : 0;
+    const tocouMs = antes ? ((estudio ? a?.currentTime : playerRef.current?.getCurrentTime() || posVideoRef.current) || 0) * 1000 : 0;
     if (antes) { if (estudio) a?.pause(); else playerRef.current?.pauseVideo(); }
     ignoradosRef.current.add(item.id);
     const quadros = pararGravacao();
@@ -727,6 +737,23 @@ function KaraokeLivre({ admin }: { admin: boolean }) {
       return;
     }
     console.error('karaoke: erro do YouTube', codigo, item.video_id);
+    if (codigo === ERRO_PLAYER && faseRef.current === 'cantando' && !usaEstudio(item)) {
+      const pos = posVideoRef.current;
+      const r = retomadaRef.current;
+      const mesma = r.id === item.id;
+      const paradas = mesma && pos - r.pos < RETOMADA_AVANCO_S ? r.paradas + 1 : 0;
+      retomadaRef.current = { id: item.id, pos, paradas };
+      setTocando(false);
+      pausarGravacao(true);
+      if (paradas < MAX_RETOMADAS_PARADAS) {
+        avisar('O vídeo parou sozinho. Voltando do mesmo ponto.');
+        window.setTimeout(() => {
+          if (emCursoRef.current?.id === item.id && faseRef.current === 'cantando') playerRef.current?.loadVideoById(item.video_id, Math.max(0, pos - 1));
+        }, 400);
+        return;
+      }
+      if (pos >= NOTA_MINIMO_S) { avisar('O vídeo não voltou. A nota vale pelo que já foi cantado.'); finalizar(true); return; }
+    }
     // Id falho nunca reabre contagem; a fase 'pulando' segura tudo até o PATCH de pular terminar.
     ignoradosRef.current.add(item.id);
     avisar(`Esse vídeo não pode ser tocado aqui (código ${codigo ?? '?'}). Passando para o próximo.`);
@@ -738,7 +765,7 @@ function KaraokeLivre({ admin }: { admin: boolean }) {
         if (autoRef.current && (estadoRef.current?.fila.filter((f) => f.id !== item.id).length ?? 0) > 0) void iniciar();
       });
     }, 2500);
-  }, [abortar, acao, acaoComRetentativa, avisar, encerrarMomentos, entrarContagem, iniciar, limparTimers, mudarFase, pararGravacao]);
+  }, [abortar, acao, acaoComRetentativa, avisar, encerrarMomentos, entrarContagem, finalizar, iniciar, limparTimers, mudarFase, pararGravacao, pausarGravacao]);
 
   useEffect(() => { tratadores.current = { finalizar, erroVideo }; }, [finalizar, erroVideo]);
 
