@@ -1,7 +1,7 @@
 'use client';
 
 import type { CSSProperties } from 'react';
-import { montarPlacar, ROTULO_NIVEL, type Apresentacao, type PlacarNoite } from './premios';
+import { montarPlacar, posicoes, ROTULO_NIVEL, type Apresentacao, type PlacarNoite } from './premios';
 
 export type PlacarProps = {
   /** Resposta de GET /api/karaoke/placar. Não faz consultas nem controla a troca de cenas. */
@@ -16,6 +16,7 @@ export default function Placar({ dados, modo = 'noite' }: PlacarProps) {
   const final = modo === 'podio';
   const top = dados.ranking.slice(0, 5);
   const podio = top.slice(0, 3);
+  const lugares = posicoes(dados.ranking);
   return (
     <section className="placarNoite" aria-label={final ? 'Pódio final do karaokê' : 'Placar da noite'}>
       <header>
@@ -30,11 +31,11 @@ export default function Placar({ dados, modo = 'noite' }: PlacarProps) {
               <ol className="podio" aria-label="Pódio final">
                 {podio.map((p, i) => (
                   <li key={p.user_id} className={`degrau lugar${i + 1}`} style={{ '--atraso': `${i * 180}ms` } as CSSProperties}>
-                    <span className="posicao">{i + 1}º</span>
+                    <span className="posicao">{lugares[i]}º</span>
                     <strong className="nomePodio">{p.nome}</strong>
                     <b className="notaPodio">{p.melhor}<small> / 100</small></b>
                     {p.nivel ? <span className="nivel">{ROTULO_NIVEL[p.nivel]}</span> : null}
-                    <div className="base" aria-hidden="true">{i === 0 ? '★' : i + 1}</div>
+                    <div className="base" aria-hidden="true">{lugares[i] === 1 ? '★' : lugares[i]}</div>
                   </li>
                 ))}
               </ol>
@@ -43,7 +44,7 @@ export default function Placar({ dados, modo = 'noite' }: PlacarProps) {
             <ol className={`ranking ${final ? 'compacto' : ''}`}>
               {top.map((p, i) => (
                 <li key={p.user_id}>
-                  <span className="ordem">{i + 1}º</span>
+                  <span className="ordem">{lugares[i]}º</span>
                   <div className="pessoa"><strong>{p.nome}</strong><small>{p.cantadas} {p.cantadas === 1 ? 'música' : 'músicas'}</small></div>
                   <b className="nota">{p.melhor}<small> / 100</small>{p.nivel ? <span className="nivel"> {ROTULO_NIVEL[p.nivel]}</span> : null}</b>
                 </li>

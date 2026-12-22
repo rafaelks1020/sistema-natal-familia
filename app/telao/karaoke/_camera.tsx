@@ -163,6 +163,7 @@ export function useCameraKaraoke({ ligada, deviceId, volume, pose = false, aoPos
   if (anterior !== ligada) { setAnterior(ligada); setManual(undefined); }
   const ativo = manual ?? ligada;
 
+  const [religacoes, setReligacoes] = useState(0);
   const [pronta, setPronta] = useState(false);
   const [modeloPronto, setModeloPronto] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -187,6 +188,13 @@ export function useCameraKaraoke({ ligada, deviceId, volume, pose = false, aoPos
     v.muted = true;
     v.playsInline = true;
     v.autoplay = true;
+    let nomeAberto = '';
+    // Só tenta de novo quando a mesma câmera aparece na lista: o aviso do Windows também vem na hora em que o cabo solta.
+    const religar = () => {
+      void navigator.mediaDevices.enumerateDevices().then((lista) => {
+        if (!cancelado && lista.some((d) => d.kind === 'videoinput' && d.label === nomeAberto)) setReligacoes((n) => n + 1);
+      }).catch(() => undefined);
+    };
 
     const abrir = async () => {
       try {
@@ -209,6 +217,13 @@ export function useCameraKaraoke({ ligada, deviceId, volume, pose = false, aoPos
           throw e;
         }
         if (cancelado) return;
+        nomeAberto = stream.getVideoTracks()[0]?.label ?? '';
+        stream.getVideoTracks()[0]?.addEventListener('ended', () => {
+          if (cancelado) return;
+          setPronta(false);
+          setErro('A câmera desconectou. Ligue de novo que ela volta sozinha.');
+          navigator.mediaDevices.addEventListener('devicechange', religar);
+        });
         videoRef.current = v;
         setErro(null);
         setPronta(true);
@@ -222,12 +237,13 @@ export function useCameraKaraoke({ ligada, deviceId, volume, pose = false, aoPos
 
     return () => {
       cancelado = true;
+      navigator.mediaDevices?.removeEventListener?.('devicechange', religar);
       stream?.getTracks().forEach((t) => t.stop());
       v.srcObject = null;
       if (videoRef.current === v) videoRef.current = null;
       setPronta(false);
     };
-  }, [ativo, deviceId]);
+  }, [ativo, deviceId, religacoes]);
 
   // 2) detecção de rostos (carrega o MediaPipe só quando a câmera liga)
   useEffect(() => {

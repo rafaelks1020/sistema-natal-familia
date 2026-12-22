@@ -39,6 +39,8 @@ const CONTAGEM_S = 3;
 const NOTA_MS = 15000;
 const BATALHA_MS = 20000;
 const PROXIMO_S = 8;
+/** Clique duplo (ou Enter com o botão em foco) não pode pular duas pessoas. */
+const PULAR_PAUSA_MS = 1500;
 const LS_DISPOSITIVO = 'karaoke.mic.dispositivo';
 const LS_LIGADO = 'karaoke.mic.ligado';
 const LS_VOLUME = 'karaoke.voz.volume';
@@ -340,11 +342,13 @@ function KaraokeLivre({ admin }: { admin: boolean }) {
   const timerAudioRef = useRef<number | undefined>(undefined);
   const relogioRef = useRef({ v: 0, w: 0, saida: 0 });
   const trocasRef = useRef<Map<number, number>>(new Map());
+  /** Microfone caiu no meio: a nota do que já foi cantado continua valendo. */
+  const micCaiuRef = useRef(false);
   /** Última posição boa do vídeo (s): depois de um erro o player responde 0. */
   const posVideoRef = useRef(0);
   const retomadaRef = useRef({ id: 0, pos: -1, paradas: 0 });
 
-  useEffect(() => { autoRef.current = auto; micRef.current = pitch.status === 'ativo'; latenciaRef.current = latenciaMs; salvarMomentosRef.current = salvarMomentos; camAtivaRef.current = camAtiva; });
+  useEffect(() => { autoRef.current = auto; micRef.current = pitch.status === 'ativo'; micCaiuRef.current = pitch.status === 'erro'; latenciaRef.current = latenciaMs; salvarMomentosRef.current = salvarMomentos; camAtivaRef.current = camAtiva; });
 
   const definirEmCurso = useCallback((i: ItemFila | null) => { emCursoRef.current = i; setEmCurso(i); }, []);
   const mudarFase = useCallback((f: Fase) => { faseRef.current = f; setFase(f); if (f !== 'ocioso') setConfig(false); }, []);
@@ -354,6 +358,9 @@ function KaraokeLivre({ admin }: { admin: boolean }) {
     timerAviso.current = window.setTimeout(() => setAviso(''), 6000);
   }, []);
   useEffect(() => { avisarRef.current = avisar; }, [avisar]);
+  // Aparelho que cai aparece na TV, e não só dentro do painel dele. Durante a música, o microfone já tem a linha própria no palco.
+  useEffect(() => { if (cam.erro) avisarRef.current(cam.erro); }, [cam.erro]);
+  useEffect(() => { if (pitch.erro && faseRef.current !== 'contagem' && faseRef.current !== 'cantando') avisarRef.current(pitch.erro); }, [pitch.erro]);
 
   /** Posição do vídeo (ou do instrumental, no modo estúdio) em ms, interpolada entre as leituras (que andam em degraus) para o preenchimento ficar suave. */
   const msVideo = useCallback((): number => {
@@ -531,8 +538,10 @@ function KaraokeLivre({ admin }: { admin: boolean }) {
     else if ((f === 'ocioso' || f === 'proximo') && novo.atual && !ignoradosRef.current.has(novo.atual.id)) void entrarContagem(novo.atual);
   }, [admin, abortar, entrarContagem]);
 
+  const consultandoRef = useRef(false);
   const recarregar = useCallback(async () => {
-    if (ocupadoRef.current) return;
+    if (ocupadoRef.current || consultandoRef.current) return;
+    consultandoRef.current = true;
     const s = ++seqRef.current;
     try {
       const novo = await api<EstadoKaraoke>('/api/karaoke/fila?letra=1');
@@ -540,7 +549,7 @@ function KaraokeLivre({ admin }: { admin: boolean }) {
     } catch (e) {
       if (s !== seqRef.current || ocupadoRef.current || estadoRef.current) return;
       setErroFila((e as Error).message || 'Não consegui carregar a fila.');
-    }
+    } finally { consultandoRef.current = false; }
   }, [aplicar]);
 
   /** Ação de admin na fila (PATCH). Pausa a sincronização enquanto roda, para a resposta antiga não desfazer o passo. */
@@ -646,7 +655,7 @@ function KaraokeLivre({ admin }: { admin: boolean }) {
     const timer = window.setInterval(() => {
       if (ocupadoRef.current || modoPlacarRef.current || faseRef.current !== 'proximo') return;
       n = Math.max(0, n - 1); setContagem(n);
-      if (n === 0) { window.clearInterval(timer); void iniciar(); }
+      if (n === 0) { n = PROXIMO_S; void iniciar(); } // sem internet na hora: conta de novo e tenta outra vez
     }, 1000);
     return () => { window.clearTimeout(inicio); window.clearInterval(timer); };
   }, [fase, auto, modoPlacar, proximoId, iniciar]);
@@ -679,28 +688,30 @@ function KaraokeLivre({ admin }: { admin: boolean }) {
       const corte = antes ? tocouMs - offsetRef.current - latenciaRef.current : Infinity;
       const notas = prepararNotas(item.estudio.notas).filter((n) => n.inicio_ms + n.dur_ms <= corte);
       if (!antes) resultadoEstudio = motorRef.current?.resultado() ?? pontuarEstudio(quadros, notas, latenciaRef.current, offsetRef.current, { nivel: dificuldadeRef.current });
-      if (micRef.current && quadros.length > 60 && notas.length >= 3) {
+      if ((micRef.current || micCaiuRef.current) && quadros.length > 60 && notas.length >= 3) {
         // Fim natural: vale o placar ao vivo (mesma conta, termina exatamente nele). Encerrando antes, recalcula só com as notas que passaram.
         r = resultadoEstudio ?? pontuarEstudio(quadros, notas, latenciaRef.current, offsetRef.current, { nivel: dificuldadeRef.current });
       }
     } else {
       // Com a letra na tela, a nota considera só as linhas cantadas (a posição do vídeo vem em cada quadro).
       const janelas = item.modo === 'letra' ? janelasDaLetra(prepararLetra(item.letra), offsetRef.current) : undefined;
-      r = micRef.current && quadros.length > 60 && duracao > 0 ? pontuar(quadros, duracao, undefined, janelas) : null;
+      r = (micRef.current || micCaiuRef.current) && quadros.length > 60 && duracao > 0 ? pontuar(quadros, duracao, undefined, janelas) : null;
     }
+    // Batalha encerrada antes do fim (final instrumental, por exemplo): o duelo compara trecho a trecho e precisa das linhas.
+    const linhas = resultadoEstudio?.linhas ?? (estudio && item.batalha_id ? motorRef.current?.resultado().linhas : undefined);
     setResultado({ item, r, nivel: estudio ? dificuldadeRef.current : null });
     mudarFase('nota');
     window.clearTimeout(timerNota.current);
     const foto = fotoRef.current?.id === item.id ? fotoRef.current : null;
     fotoRef.current = null;
-    const corpoFinal = { acao: 'terminar', id: item.id, ...(r ? { nota: r.nota, estrelas: r.estrelas, detalhes: estudio ? { ...r.detalhes, nivel: dificuldadeRef.current } : r.detalhes } : {}), ...(resultadoEstudio?.linhas.length ? { notas_linhas: resultadoEstudio.linhas } : {}) };
+    const corpoFinal = { acao: 'terminar', id: item.id, ...(r ? { nota: r.nota, estrelas: r.estrelas, detalhes: estudio ? { ...r.detalhes, nivel: dificuldadeRef.current } : r.detalhes } : {}), ...(linhas?.length ? { notas_linhas: linhas } : {}) };
     // Guarda antes de enviar: se a página fechar ou a internet cair agora, a nota não se perde.
     if (r) guardarNota(corpoFinal);
     void acaoComRetentativa(corpoFinal, 8000).then(async (novo) => {
       if (novo) soltarNota(item.id);
       else if (r) avisar('Sem internet agora. A nota está guardada e sobe sozinha quando voltar.');
       if (foto) void enviarFoto(foto, r ? r.nota : null);
-      if (novo && !antes && item.batalha_id && item.batalha_rodada === 2) {
+      if (novo && item.batalha_id && item.batalha_rodada === 2) {
         try {
           const duelo = await api<EstadoBatalha>(`/api/karaoke/batalha?fila_id=${item.id}`, { signal: AbortSignal.timeout(8000) });
           if (faseRef.current === 'nota' && emCursoRef.current?.id === item.id && duelo.resultado.completa) { batalhaRef.current = duelo; setBatalha(duelo); }
@@ -832,12 +843,20 @@ function KaraokeLivre({ admin }: { admin: boolean }) {
     timerOffset.current = window.setTimeout(() => { void acao({ acao: 'offset', id, offset_ms: offset }); }, ATRASO_GRAVAR_OFFSET_MS);
   }, [acao]);
 
+  const pularEmRef = useRef(-Infinity);
   const pular = useCallback(async () => {
+    // Na tela da nota ou da batalha, "Pular" só adianta a tela: quem está esperando não perde a vez.
+    if (faseRef.current === 'nota' || faseRef.current === 'batalha') { pularEmRef.current = performance.now(); sairDaNota(); return; }
+    if (ocupadoRef.current || performance.now() - pularEmRef.current < PULAR_PAUSA_MS) return;
+    pularEmRef.current = performance.now();
     const alvo = estadoRef.current?.atual ?? estadoRef.current?.fila[0];
     if (!alvo) return;
-    if (faseRef.current === 'contagem' || faseRef.current === 'cantando') abortar();
-    await acao({ acao: 'pular', id: alvo.id });
-  }, [abortar, acao]);
+    const noPalco = faseRef.current === 'contagem' || faseRef.current === 'cantando';
+    if (noPalco) abortar();
+    const novo = await acao({ acao: 'pular', id: alvo.id });
+    // Com "Passar sozinho", pular quem estava no palco chama a próxima pessoa com contagem, como no fim de uma música.
+    if (noPalco && novo?.fila.length && autoRef.current && faseRef.current === 'ocioso') { setResultado(null); setContagem(PROXIMO_S); mudarFase('proximo'); }
+  }, [abortar, acao, mudarFase, sairDaNota]);
 
   const alternarPausa = useCallback(() => {
     if (faseRef.current !== 'cantando') return;

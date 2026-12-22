@@ -21,6 +21,8 @@ type PerformanceKaraoke = {
 type RespostaPerformances = { ano: number; eu: number; performances: PerformanceKaraoke[] };
 
 const nomeDoArquivo = (m: { fila_id: number; id?: number }, ext: string, prefixo: string) => `karaoke-${prefixo}-${m.fila_id}${m.id ? `-${m.id}` : ''}.${ext}`;
+/** O telão grava em WebM e a conversão para MP4 (iPhone e WhatsApp) acontece alguns minutos depois: o formato vem do endereço. */
+const formatoDe = (url: string): { ext: string; mime: string } => (/\.mp4(?:$|\?)/i.test(url) ? { ext: 'mp4', mime: 'video/mp4' } : { ext: 'webm', mime: 'video/webm' });
 const musicaDe = (m: { faixa: string | null; titulo: string }) => m.faixa || m.titulo;
 
 /** Baixa o arquivo (via blob, porque o atributo download não vale para outro endereço). Se não der, abre o arquivo. */
@@ -72,12 +74,14 @@ async function compartilhar(url: string, nome: string, mime: string, titulo: str
 
 function Botoes({ url, nome, mime, titulo, fallback = 'copiar', compacto = false }: { url: string; nome: string; mime: string; titulo: string; fallback?: 'copiar' | 'baixar'; compacto?: boolean }) {
   const toast = useToast();
+  const [baixando, setBaixando] = useState(false);
+  const aoBaixar = () => { if (baixando) return; setBaixando(true); void baixar(url, nome).finally(() => setBaixando(false)); };
   // .btn-quiet min-h-12! trava a altura em 40px. No cartão estreito o rótulo vai embaixo do ícone, sem essa classe, para o toque passar de 48px.
   const cls = compacto
     ? 'inline-flex min-h-12 w-full flex-col items-center justify-center gap-0.5 rounded-full px-1 text-sm font-semibold text-marfim-2'
     : 'btn btn-quiet min-h-12! gap-1';
   return <div className={compacto ? 'flex flex-col gap-2' : 'flex flex-wrap gap-2'}>
-    <button type="button" className={cls} style={compacto ? undefined : { minHeight: 48 }} onClick={() => void baixar(url, nome)}><Download size={18} strokeWidth={1.6} aria-hidden="true" />Baixar</button>
+    <button type="button" className={cls} style={compacto ? undefined : { minHeight: 48 }} onClick={aoBaixar} disabled={baixando} aria-busy={baixando}><Download size={18} strokeWidth={1.6} aria-hidden="true" />{baixando ? 'Baixando...' : 'Baixar'}</button>
     <button type="button" className={cls} style={compacto ? undefined : { minHeight: 48 }} onClick={() => void compartilhar(url, nome, mime, titulo, fallback).then((aviso) => { if (aviso) toast(aviso); })}><Share2 size={18} strokeWidth={1.6} aria-hidden="true" />Compartilhar</button>
   </div>;
 }
@@ -150,8 +154,8 @@ export default function MelhoresMomentos() {
     ...listaVideos.map((v): CartaoVideo => ({
       chave: `apresentacao-${v.fila_id}`,
       url: v.video_url,
-      nome: nomeDoArquivo(v, 'webm', 'apresentacao'),
-      mime: 'video/webm',
+      nome: nomeDoArquivo(v, formatoDe(v.video_url).ext, 'apresentacao'),
+      mime: formatoDe(v.video_url).mime,
       titulo: `Sua apresentação: ${musicaDe(v)}`,
       fallback: 'baixar',
       kicker: 'Seu vídeo',
@@ -186,8 +190,8 @@ export default function MelhoresMomentos() {
     ...clipes.map((m): CartaoVideo => ({
       chave: `clipe-${m.id}`,
       url: m.url,
-      nome: nomeDoArquivo(m, 'webm', 'clipe'),
-      mime: 'video/webm',
+      nome: nomeDoArquivo(m, formatoDe(m.url).ext, 'clipe'),
+      mime: formatoDe(m.url).mime,
       titulo: `${quemCanta(m)}: ${musicaDe(m)}`,
       fallback: 'copiar',
       kicker: `${quemCanta(m)} cantando ${musicaDe(m)}`,

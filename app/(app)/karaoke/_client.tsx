@@ -185,8 +185,9 @@ export default function KaraokeClient() {
     finally { trava.current = false; setOcupado(false); }
   }
 
+  const SO_ESTUDIO = 'O desafio só vale em música com versão estúdio pronta. Desmarque "Desafiar alguém" para cantar esta.';
   const cantar = (v: VideoKaraoke) => executar(
-    () => api<EstadoKaraoke>('/api/karaoke/fila', { method: 'POST', json: { video_id: v.video_id, titulo: v.titulo, canal: v.canal, duracao_s: v.duracao_s, candidatos: resultados.filter((r) => r.video_id !== v.video_id).slice(0, 8), dueto_user_id: dueto ? Number(dueto) : null } }),
+    async () => { if (batalha) throw new Error(SO_ESTUDIO); const novo = await api<EstadoKaraoke>('/api/karaoke/fila', { method: 'POST', json: { video_id: v.video_id, titulo: v.titulo, canal: v.canal, duracao_s: v.duracao_s, candidatos: resultados.filter((r) => r.video_id !== v.video_id).slice(0, 8), dueto_user_id: dueto ? Number(dueto) : null } }); setDueto(''); return novo; },
     'Você entrou na fila!',
   );
   const cantarEstudio = (c: MusicaCatalogo) => executar(
@@ -194,6 +195,7 @@ export default function KaraokeClient() {
       if (batalha && !adversario) throw new Error('Escolha alguém da família para desafiar.');
       const novo = await api<EstadoKaraoke>('/api/karaoke/fila', { method: 'POST', json: { catalogo_id: c.id, dueto_user_id: !batalha && dueto ? Number(dueto) : null } });
       void carregarCatalogo(buscaCat);
+      if (!batalha) setDueto(''); // a próxima música volta a ser sozinho, sem dueto por engano
       if (batalha) {
         setEstado(novo);
         const pedido = novo.fila.find((f) => f.user_id === me.id && f.catalogo_id === c.id && !f.dueto_user_id && !f.batalha_id);
@@ -201,6 +203,7 @@ export default function KaraokeClient() {
           if (!pedido) throw new Error('O pedido já saiu da fila.');
           await api('/api/karaoke/batalha', { method: 'POST', json: { fila_id: pedido.id, adversario_id: Number(adversario) } });
           toast('Desafio criado! Vocês cantarão a mesma música em duas rodadas.');
+          setBatalha(false); setAdversario('');
         } catch (e) { toast(`Sua música entrou na fila, mas o desafio não foi criado: ${(e as Error).message}`, 'erro'); }
         return api<EstadoKaraoke>('/api/karaoke/fila');
       }
@@ -211,23 +214,28 @@ export default function KaraokeClient() {
   /** Entra na fila como hoje (letra ou vídeo) e, se a música não está no catálogo, pede também a versão estúdio. */
   const cantarMusica = (m: MusicaLrclib) => executar(
     async () => {
+      if (batalha) throw new Error(SO_ESTUDIO);
       let cat = doCatalogo(m);
       let aviso = '';
       if (!cat) {
         try {
           cat = await api<MusicaCatalogo>('/api/karaoke/catalogo', { method: 'POST', json: { lrclib_id: m.id, artista: m.artista, faixa: m.faixa, duracao_s: m.duracao_s } });
-          aviso = 'Versão estúdio pedida. Acompanhe o preparo ao vivo acima.';
+          aviso = cat.status === 'falhou' ? 'Essa música não tem versão estúdio: ela toca com o vídeo e a letra.' : 'Versão estúdio pedida. Acompanhe o preparo ao vivo acima.';
         } catch (e) { aviso = `Versão estúdio não pedida: ${(e as Error).message}`; }
       }
       if (cat && cat.status !== 'pronta' && cat.status !== 'falhou') acompanhadas.current.set(cat.id, cat.status);
       const comEstudio = cat && cat.status !== 'falhou';
       const novo = await api<EstadoKaraoke>('/api/karaoke/fila', { method: 'POST', json: { lrclib_id: m.id, ...(comEstudio ? { catalogo_id: cat!.id } : {}), dueto_user_id: dueto ? Number(dueto) : null } });
+      setDueto('');
       if (aviso) toast(aviso);
       void carregarCatalogo(buscaCat);
       return novo;
     },
     'Você entrou na fila!',
   );
+  const maximo = estado?.maxPendentes ?? 2;
+  const noLimite = (estado?.minhasPendentes ?? 0) >= maximo;
+  const textoLimite = `Você já tem ${maximo} ${maximo === 1 ? 'música' : 'músicas'} esperando. Cante uma ou toque em Remover na fila para pedir outra.`;
   /** Desafios recebidos que ainda não começaram: a rodada 2 é a minha, a rodada 1 é de quem desafiou. */
   const convites = estado ? estado.fila.filter((f) => f.batalha_rodada === 2 && f.batalha_id && f.status === 'fila' && f.user_id === me.id)
     .map((f) => ({ f, desafiante: estado.fila.find((x) => x.batalha_id === f.batalha_id && x.batalha_rodada === 1)?.nome ?? 'Alguém' })) : [];
@@ -298,7 +306,7 @@ export default function KaraokeClient() {
                   <SeloModo f={f} />
                 </div>
               </div>
-              {me.is_admin || (f.user_id === me.id && f.status === 'fila') ? <div className="flex flex-wrap gap-2" role="group" aria-label={me.is_admin ? `Organizar ${f.titulo}` : `Seu pedido ${f.titulo}`}>
+              {me.is_admin || (f.user_id === me.id && f.status === 'fila' && f.batalha_rodada !== 2) ? <div className="flex flex-wrap gap-2" role="group" aria-label={me.is_admin ? `Organizar ${f.titulo}` : `Seu pedido ${f.titulo}`}>
                 {me.is_admin ? <>
                   <button type="button" className="btn btn-quiet min-h-12!" style={{ minHeight: 48 }} disabled={ocupado || i === 0} aria-label="Subir na fila" onClick={() => void admin(f.id, 'subir')}><ArrowUp size={18} aria-hidden="true" /></button>
                   <button type="button" className="btn btn-quiet min-h-12!" style={{ minHeight: 48 }} disabled={ocupado || i === estado.fila.length - 1} aria-label="Descer na fila" onClick={() => void admin(f.id, 'descer')}><ArrowDown size={18} aria-hidden="true" /></button>
@@ -333,12 +341,13 @@ export default function KaraokeClient() {
               {estado.pessoas.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
             </select>
           </label> : null}
+          {noLimite ? <p className="rounded-xl border border-champagne p-3 text-base" role="status">{textoLimite}</p> : null}
           {catalogoErro ? <p className="text-sm text-marfim-2">{catalogoErro}</p> : null}
           {!catalogoErro && !prontas.length ? <p className="text-sm text-marfim-2">{buscaCat.trim() ? 'Nada pronto com esse nome.' : 'Ainda não há músicas prontas. Peça uma na busca abaixo.'}</p> : <ul className="divide-y divide-linha">
             {mostradas.map((c) => <li key={c.id} className="flex items-center gap-3 py-3">
               {c.capa_url ? <img src={c.capa_url} alt="" width={48} height={48} loading="lazy" className="h-12 w-12 shrink-0 rounded-lg object-cover" /> : null}
               <div className="min-w-0 flex-1"><p className="break-words font-medium">{c.faixa}</p><p className="break-words text-sm text-marfim-2">{c.artista}</p></div>
-              <button type="button" className="btn btn-primary min-h-12 shrink-0 gap-1" disabled={ocupado || (batalha && !adversario) || (estado?.minhasPendentes ?? 0) >= (estado?.maxPendentes ?? 2)} onClick={() => void cantarEstudio(c)}><Mic2 size={18} strokeWidth={1.6} aria-hidden="true" />{batalha ? 'Desafiar' : 'Cantar'}</button>
+              <button type="button" className="btn btn-primary min-h-12 shrink-0 gap-1" disabled={ocupado || (batalha && !adversario) || noLimite} onClick={() => void cantarEstudio(c)}><Mic2 size={18} strokeWidth={1.6} aria-hidden="true" />{batalha ? 'Desafiar' : 'Cantar'}</button>
             </li>)}
           </ul>}
           {!catalogoErro && prontas.length > LIMITE_CATALOGO && !verTodas ? <button type="button" className="btn btn-ghost min-h-12 w-full" onClick={() => setVerTodas(true)}>Ver todas as músicas ({prontas.length})</button> : null}
@@ -370,6 +379,7 @@ export default function KaraokeClient() {
               <button type="button" className="btn btn-quiet min-h-12! w-full" style={{ minHeight: 48 }} onClick={() => { setPorVideo((v) => !v); setBuscou(false); setResultados([]); setMusicas([]); }}>{porVideo ? 'Voltar para a busca de música com letra' : 'Não achou? Buscar vídeo de karaokê no YouTube'}</button>
             </form>
 
+            {noLimite && buscou ? <p className="rounded-xl border border-champagne p-3 text-base" role="status">{textoLimite}</p> : null}
             {buscou && !porVideo ? <section aria-live="polite"><h2 className="display mb-3 text-2xl">Resultado da busca</h2>
               {!musicas.length ? <p className="text-sm text-marfim-2">Nada encontrado. Tente outro nome ou use a busca de vídeo de karaokê.</p> : <ul className="divide-y divide-linha">
                 {musicas.map((m) => <li key={m.id} className="space-y-3 py-4">
@@ -382,7 +392,7 @@ export default function KaraokeClient() {
                   </div>
                   {(() => {
                     const c = doCatalogo(m);
-                    const cheio = ocupado || (estado?.minhasPendentes ?? 0) >= (estado?.maxPendentes ?? 2);
+                    const cheio = ocupado || noLimite;
                     if (c?.status === 'pronta') return <>
                       <span className="inline-flex items-center gap-1 text-sm text-champagne"><Music4 size={16} strokeWidth={1.6} aria-hidden="true" />Estúdio: letra palavra a palavra e nota de verdade</span>
                       <button type="button" className="btn btn-primary w-full gap-2" disabled={cheio || (batalha && !adversario)} onClick={() => void cantarEstudio(c)}><Mic2 size={18} strokeWidth={1.6} aria-hidden="true" />{ocupado ? 'Preparando...' : batalha ? 'Desafiar nesta música' : 'Quero cantar'}</button>
@@ -404,7 +414,7 @@ export default function KaraokeClient() {
                     <img src={v.miniatura} alt="" width={112} height={63} loading="lazy" className="h-16 w-28 shrink-0 rounded-xl object-cover" />
                     <div className="min-w-0"><p className="line-clamp-2 break-words font-medium">{v.titulo}</p><p className="break-words text-sm text-marfim-2">{v.canal}{v.duracao_s ? ` · ${formatarDuracao(v.duracao_s)}` : ''}</p></div>
                   </div>
-                  <button type="button" className="btn btn-primary w-full gap-2" disabled={ocupado || (estado?.minhasPendentes ?? 0) >= (estado?.maxPendentes ?? 2)} onClick={() => void cantar(v)}><Mic2 size={18} strokeWidth={1.6} aria-hidden="true" />Quero cantar</button>
+                  <button type="button" className="btn btn-primary w-full gap-2" disabled={ocupado || noLimite} onClick={() => void cantar(v)}><Mic2 size={18} strokeWidth={1.6} aria-hidden="true" />Quero cantar</button>
                 </li>)}
               </ul>}
             </section> : null}

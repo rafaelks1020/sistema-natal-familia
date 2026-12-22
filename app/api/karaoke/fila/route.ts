@@ -197,10 +197,11 @@ async function encerrarApresentacao(q: Q, ano: number, alvo: number, corpo: Corp
   if (!rows.length && corpo.nota != null) {
     // A internet do telão caiu no fim da música e a próxima começou antes de a nota chegar: o servidor tinha fechado
     // com o placar parcial (ou pulado, sem parcial). A nota inteira, que chega atrasada, substitui.
+    // Vale também para dois telões abertos: o que está sem microfone encerra sem nota, e a nota do outro chega depois.
     const { rows: provisoria } = await q<{ nota: number | null }>(
       `SELECT n.nota FROM karaoke_fila f LEFT JOIN karaoke_notas n ON n.fila_id = f.id
         WHERE f.id = $1 AND f.ano = $2 AND f.iniciado_em IS NOT NULL AND ${livreDaProva('f.id')}
-          AND ((f.status = 'feita' AND n.detalhes->>'provisoria' = 'true') OR (f.status = 'pulada' AND f.parcial IS NULL AND n.fila_id IS NULL))`,
+          AND ((f.status = 'feita' AND (n.fila_id IS NULL OR n.detalhes->>'provisoria' = 'true')) OR (f.status = 'pulada' AND f.parcial IS NULL AND n.fila_id IS NULL))`,
       [alvo, ano],
     );
     if (provisoria.length) {

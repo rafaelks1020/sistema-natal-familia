@@ -263,6 +263,9 @@ function gravarAtrasoSalvo(id: string | null, ms: number) {
   try { window.localStorage.setItem(CHAVE_ATRASO + (id || 'padrao'), String(ms)); } catch { /* só conveniência */ }
 }
 
+/** Chrome chama o aparelho padrão de "Default - Fulano" (ou "Padrão - Fulano"): fica só o nome de verdade. */
+const nomeDoAparelho = (rotulo: string) => rotulo.replace(/^(default|padr[aã]o|communications|comunica[cç][oõ]es) - /i, '');
+
 const SEM_VOZ: Vivo = { midi: null, hz: 0, rms: 0, cantando: false, limiar: limiarDeVoz(0) };
 
 function mensagemDeErro(err: unknown): string {
@@ -302,6 +305,8 @@ export function useAfinacao(deviceId: string | null, opcoes: { vozNaTv?: boolean
   const infoAudio = useRef({ sampleRate: 0, baseLatency: 0, outputLatency: 0 });
   const voz = useRef({ ligada: vozNaTv, volume: volumeVoz });
   const idPedido = useRef(deviceId);
+  /** Nome do microfone que desconectou sozinho, esperando voltar. */
+  const caiu = useRef<string | null>(null);
 
   const listar = useCallback(async () => {
     try {
@@ -578,6 +583,17 @@ export function useAfinacao(deviceId: string | null, opcoes: { vozNaTv?: boolean
       }
       if (token !== audio.current.token) { largar(); return; }
 
+      // Cabo solto ou receptor USB desligado: avisa na TV e religa sozinho quando o mesmo microfone voltar.
+      const faixa = stream.getAudioTracks()[0];
+      const nomeAberto = nomeDoAparelho(faixa?.label ?? '');
+      faixa?.addEventListener('ended', () => {
+        if (token !== audio.current.token) return;
+        parar();
+        caiu.current = nomeAberto;
+        setErro('O microfone desconectou. Ligue de novo que ele volta sozinho.');
+        setStatus('erro');
+      });
+      caiu.current = null;
       audio.current = { ctx, stream, timer, node, vozGain, timerAnti: vigia, timerInfo, ctxMon, streamMon, fonteMon, monitorNode, token };
       setAtivoId(stream.getAudioTracks()[0]?.getSettings().deviceId ?? id);
       setStatus('ativo');
@@ -613,16 +629,27 @@ export function useAfinacao(deviceId: string | null, opcoes: { vozNaTv?: boolean
   useEffect(() => {
     const md = typeof navigator !== 'undefined' ? navigator.mediaDevices : undefined;
     if (!md?.addEventListener) return;
-    const aoMudar = () => void listar();
+    const aoMudar = () => {
+      void listar();
+      const nome = caiu.current;
+      if (!nome) return;
+      void md.enumerateDevices().then((lista) => {
+        // Compara pelo nome: o "padrão" do Windows pula para o microfone do notebook quando o cabo solta, e não é ele que se quer de volta.
+        const d = lista.find((x) => x.kind === 'audioinput' && x.deviceId !== 'default' && x.deviceId !== 'communications' && nomeDoAparelho(x.label) === nome);
+        if (caiu.current !== nome || !d) return;
+        caiu.current = null;
+        void abrir(d.deviceId);
+      }).catch(() => undefined);
+    };
     md.addEventListener('devicechange', aoMudar);
     return () => md.removeEventListener('devicechange', aoMudar);
-  }, [listar]);
+  }, [listar, abrir]);
 
   useEffect(() => parar, [parar]);
 
   const retomar = useCallback(() => { void audio.current.ctx?.resume().catch(() => undefined); void audio.current.ctxMon?.resume().catch(() => undefined); }, []);
   const ligar = useCallback(() => abrir(idPedido.current), [abrir]);
-  const desligar = useCallback(() => { parar(); setStatus('parado'); }, [parar]);
+  const desligar = useCallback(() => { caiu.current = null; parar(); setStatus('parado'); }, [parar]);
 
   /** Começa a guardar os quadros (chamar quando a música começa a tocar). posicao: ms atuais do vídeo, para casar a voz com a letra. */
   const iniciarGravacao = useCallback((posicao?: () => number) => {

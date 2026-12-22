@@ -125,6 +125,16 @@ export function selecionarPremios(apresentacoes: readonly Apresentacao[]): Premi
   });
 }
 
+/** Posição de cada pessoa no ranking já ordenado: quem empata em melhor nota, média e quantidade divide o lugar (1º, 1º, 3º). */
+export function posicoes(lista: readonly Pick<PessoaPlacar, 'melhor' | 'media' | 'cantadas'>[]): number[] {
+  const saida: number[] = [];
+  lista.forEach((p, i) => {
+    const a = lista[i - 1];
+    saida.push(a && a.melhor === p.melhor && a.media === p.media && a.cantadas === p.cantadas ? saida[i - 1] : i + 1);
+  });
+  return saida;
+}
+
 /** A mesma apresentação conta uma vez para cada integrante do dueto e uma vez para a música. */
 export function montarPlacar(apresentacoes: readonly Apresentacao[], ano: number): PlacarNoite {
   const feitas = ordenar(apresentacoes);
@@ -133,7 +143,7 @@ export function montarPlacar(apresentacoes: readonly Apresentacao[], ano: number
     melhor: Math.max(...p.feitas.map((a) => a.nota)),
     media: Math.round(p.feitas.reduce((s, a) => s + a.nota, 0) / p.feitas.length),
     nivel: nivelDe(melhorDe(p.feitas)),
-  })).sort((a, b) => b.melhor - a.melhor || b.media - a.media || b.cantadas - a.cantadas || a.user_id - b.user_id);
+  })).sort((a, b) => b.melhor - a.melhor || b.media - a.media || b.cantadas - a.cantadas || a.nome.localeCompare(b.nome, 'pt-BR') || a.user_id - b.user_id);
   const { lista, soFacil } = principais(feitas);
   const ranking = rankear(lista);
   const facil = soFacil ? [] : rankear(feitas.filter((a) => nivelDe(a) === 'facil'));

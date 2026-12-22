@@ -40,6 +40,7 @@ export const HZ_MIN = 70;
 export const HZ_MAX = 1200;
 const RUIDO_MS = 2000;
 const PISO_RMS = 0.01;
+const TETO_RMS = 0.04;
 /** Nenhum quadro conta por mais que isso: pausas e travadas não viram "tempo cantando". */
 const DT_MAX_MS = 100;
 /** Tempo de voz que já vale cobertura total (ninguém canta 100% do vídeo: tem introdução e solos). */
@@ -80,8 +81,9 @@ export function medirRuido(quadros: readonly Quadro[]): number {
   return percentil(quadros.filter((q) => q.t - t0 < RUIDO_MS).map((q) => q.rms), 0.9);
 }
 
+/** Com teto: aplauso ou grito nos 2 s iniciais não pode virar "ruído" e calar quem canta a música inteira. */
 export function limiarDeVoz(ruido: number): number {
-  return Math.max(PISO_RMS, ruido * 2);
+  return Math.min(TETO_RMS, Math.max(PISO_RMS, ruido * 2));
 }
 
 export function cantando(q: Quadro, limiar: number): boolean {

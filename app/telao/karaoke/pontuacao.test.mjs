@@ -56,6 +56,14 @@ test('ruído medido nos 2 s iniciais e limiar com piso', () => {
   assert.ok(Math.abs(limiarDeVoz(0.02) - 0.04) < 1e-9);
 });
 
+test('aplauso ou grito no começo não cala quem canta a música inteira', () => {
+  assert.equal(limiarDeVoz(0.05), 0.04);
+  assert.equal(limiarDeVoz(0.4), 0.04);
+  const qs = [];
+  for (let t = 0; t < 60000; t += PASSO) qs.push({ t, hz: hz(60), clareza: 0.95, rms: 0.08 });
+  assert.ok(pontuar(qs, 60000).nota > 60);
+});
+
 test('voz só conta com clareza, volume e faixa de frequência', () => {
   assert.equal(cantando({ t: 0, hz: 220, clareza: 0.9, rms: 0.05 }, 0.02), true);
   assert.equal(cantando({ t: 0, hz: 220, clareza: 0.7, rms: 0.05 }, 0.02), false);

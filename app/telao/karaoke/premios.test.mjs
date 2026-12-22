@@ -8,7 +8,7 @@ const js = ts.transpileModule(fs.readFileSync(new URL('./premios.ts', import.met
 }).outputText;
 const mod = { exports: {} };
 new Function('module', 'exports', js)(mod, mod.exports);
-const { selecionarPremios, montarPlacar } = mod.exports;
+const { selecionarPremios, montarPlacar, posicoes } = mod.exports;
 const a = (id, user_id, nota, extras = {}) => ({ id, user_id, nome: `Pessoa ${user_id}`, musica_id: 'video:abc', titulo: 'Música da família', nota, iniciado_em: `2026-12-24T${String(20 + Math.floor(id / 60)).padStart(2, '0')}:${String(id % 60).padStart(2, '0')}:00Z`, ...extras });
 const premio = (feitas, id) => selecionarPremios(feitas).find((p) => p.id === id);
 
@@ -23,6 +23,13 @@ test('ranking usa melhor nota, média e contagem, incluindo dueto sem duplicar m
   assert.equal(r.musicas[0].melhor, 90);
   assert.equal(r.musicas[0].cantadas, 3);
   assert.equal(r.musicas[0].dueto_nome, 'Dueto');
+});
+
+test('empate completo divide o lugar e a ordem é pelo nome, igual ao celular', () => {
+  const r = montarPlacar([a(1, 7, 90, { nome: 'Bia' }), a(2, 3, 90, { nome: 'Caio' }), a(3, 9, 90, { nome: 'Ana' }), a(4, 5, 80, { nome: 'Davi' })], 2026).ranking;
+  assert.deepEqual(r.map((p) => p.nome), ['Ana', 'Bia', 'Caio', 'Davi']);
+  assert.deepEqual(posicoes(r), [1, 1, 1, 4]);
+  assert.deepEqual(posicoes([]), []);
 });
 
 test('prêmios respeitam os maiores valores e omitem combo ausente', () => {
