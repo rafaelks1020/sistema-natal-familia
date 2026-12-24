@@ -81,7 +81,8 @@ export async function lerNomesPresentes(ano: number = edicaoAtual(), meId?: numb
                 OR (b.blocker_id = v.user_id AND b.blocked_id = $2)
           ))
         ORDER BY v.primeira, u.name`,
-      [hojeSP(), meId ?? null],
+      // Até as 6h continua valendo o dia da festa: na virada a faixa de nomes não encolhe.
+      [hojeSP(new Date(Date.now() - 6 * 3_600_000)), meId ?? null],
     );
     return rows.slice(0, 20).map((r) => r.nome);
   } catch (e) {

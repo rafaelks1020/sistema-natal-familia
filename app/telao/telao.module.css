@@ -22,7 +22,7 @@
 .fotoFrente { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; will-change: transform; }
 .kbA { animation: kbA 10s ease-out both; }
 .kbB { animation: kbB 10s ease-out both; }
-.fotoLegenda { position: absolute; z-index: 2; left: 5vmin; bottom: 5vmin; max-width: calc(100% - 36vmin); display: flex; flex-direction: column; gap: 1.2vmin; }
+.fotoLegenda { position: absolute; z-index: 2; left: 27vmin; bottom: 5vmin; max-width: calc(100% - 54vmin); display: flex; flex-direction: column; gap: 1.2vmin; }
 .selo { align-self: flex-start; display: inline-flex; align-items: center; gap: 1.2vmin; padding: 1vmin 2.4vmin; border-radius: 999px; background: #c5292d; color: #f3ebdc; font-size: 2.4vmin; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; animation: pop 0.9s cubic-bezier(0.22, 1.4, 0.36, 1) 0.6s both; box-shadow: 0 1vmin 4vmin rgba(197, 41, 45, 0.55); }
 .seloPonto { width: 1.4vmin; height: 1.4vmin; border-radius: 50%; background: #f3ebdc; animation: brilho 1.4s ease-in-out infinite; }
 .fotoNome { font-family: var(--font-bodoni), "Bodoni Moda", Georgia, serif; font-weight: 700; font-size: 6.4vmin; line-height: 1.1; text-shadow: 0 0.4vmin 2vmin rgba(0, 0, 0, 0.6); }
@@ -96,7 +96,7 @@
 .opcaoCerta { background: #607568; border-color: #bfa577; transform: scale(1.03); }
 .opcaoCerta .opcaoLetra { background: #f3ebdc; color: #171b18; }
 .opcaoApagada { opacity: 0.32; }
-.tempo { width: 100%; max-width: 150vmin; height: 1.6vmin; border-radius: 999px; background: rgba(243, 235, 220, 0.16); overflow: hidden; }
+.tempo { flex: none; width: 100%; max-width: 150vmin; height: 1.6vmin; border-radius: 999px; background: rgba(243, 235, 220, 0.16); overflow: hidden; }
 .tempoPreench { height: 100%; transform-origin: left; background: linear-gradient(90deg, #c5292d, #bfa577); transition: transform 1s linear; }
 .placar { flex: none; width: 46vmin; padding: 3vmin; border-radius: 2.2vmin; background: #1d221f; border: 0.2vmin solid rgba(243, 235, 220, 0.18); }
 .placar ol { list-style: none; margin: 2vmin 0 0; padding: 0; display: flex; flex-direction: column; gap: 1.6vmin; }
@@ -196,7 +196,6 @@
   .bingoGrito { font-size: 27vmin; }
   .amigoRevela { font-size: 14vmin; }
   .balao { bottom: 28vmin; max-width: 86vw; }
-  .fotoLegenda { max-width: calc(100% - 34vmin); }
 }
 
 /* ---------- animações ---------- */

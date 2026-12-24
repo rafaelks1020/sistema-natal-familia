@@ -230,7 +230,7 @@ export default function InicioClient({ initial }: { initial: HomeData }) {
           <h2 id="agora-titulo" className="display px-6 text-3xl">Para fazer agora</h2>
           {festaAgora && (
             <div className="px-6">
-              <CartaoAcao href="/festa" icone={PartyPopper} titulo="A festa começou!" texto="Entrar" cereja />
+              <CartaoAcao href="/festa" icone={PartyPopper} titulo={remaining === 0 ? 'A festa começou!' : 'A festa é hoje!'} texto="Entrar" cereja />
             </div>
           )}
           <div className="px-6 empty:hidden"><PerguntaLetra /></div>

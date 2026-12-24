@@ -16,7 +16,7 @@ const DO_APP_PARA_O_SITE: Record<string, string> = {
 const DO_SITE_PARA_O_APP: Record<string, string> = {
   ...Object.fromEntries(Object.entries(DO_APP_PARA_O_SITE).map(([app, site]) => [site, app])),
   // Telas que só o site tem: no app, a mais próxima.
-  '/missoes': '/conquistas', '/pontos': '/conquistas', '/karaoke': '/natal', '/admin/notificacoes': '/admin',
+  '/karaoke': '/natal', '/admin/notificacoes': '/admin',
 };
 export const rotaDoSite = (rota: string) => DO_APP_PARA_O_SITE[rota] ?? rota;
 export const rotaDoApp = (rota: string) => DO_SITE_PARA_O_APP[rota] ?? rota;

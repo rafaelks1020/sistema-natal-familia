@@ -8,8 +8,13 @@ const fases = { preparando: 'Em preparação', eliminatoria: 'Eliminatória aber
 export default function CardProva() {
   const [d, setDados] = useState<PainelProva | null>(null);
   const [erro, setErro] = useState('');
+  const [vencida, setVencida] = useState(false);
   const carregar = useCallback(async () => {
-    try { setDados(await api<PainelProva>('/api/karaoke/prova')); setErro(''); }
+    try {
+      const p = await api<PainelProva>('/api/karaoke/prova');
+      setDados(p); setErro('');
+      setVencida(p.config?.status === 'eliminatoria' && Date.now() >= Date.parse(p.config.eliminatoria_ate));
+    }
     catch (e) { setErro((e as Error).message); }
   }, []);
   const ocultoEm = d?.ranking_oculto_em;
@@ -36,7 +41,7 @@ export default function CardProva() {
     <p className="text-sm text-marfim-2">Cinco músicas, nível Difícil, uma tentativa por música. As quatro maiores somas vão à final na festa.</p>
     {erro ? <p role="alert" className="text-sm">{erro} <button type="button" className="underline" onClick={() => void carregar()}>Tentar novamente</button></p> : null}
     {d?.config ? <>
-      <p>{fases[d.config.status]}</p>
+      <p>{vencida ? 'Eliminatória encerrada' : fases[d.config.status]}</p>
       <p className="text-sm">Eliminatória até {new Date(d.config.eliminatoria_ate).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })} (São Paulo).</p>
       <h3 className="font-semibold">Minhas tentativas oficiais</h3>
       <ul className="space-y-2 text-sm">{d.musicas.map((m) => {
@@ -48,7 +53,7 @@ export default function CardProva() {
         {d.classificacao === null ? <p className="text-sm text-marfim-2">Classificação oculta para o suspense. Resultado no telão da festa.</p> : d.classificacao.length ? <ol className="space-y-2 text-sm">{d.classificacao.map((p) => <li key={p.user_id} className="flex justify-between gap-2"><span>{p.posicao}º {p.nome}</span><b>{p.soma_eliminatoria}/500</b></li>)}</ol> : <p>Ainda não há tentativas oficiais.</p>}
       </details>
       {d.finalistas?.length && ['final','encerrada'].includes(d.config.status) ? <p className="text-sm">Finalistas: {d.finalistas.map((p) => p.nome).join(', ')}.</p> : null}
-      {d.config.status === 'eliminatoria' ? <Link href="/telao/karaoke?modo=prova" className="btn btn-primary w-full">Abrir telão em modo Prova</Link> : null}
+      {d.config.status === 'eliminatoria' && !vencida ? <Link href="/telao/karaoke?modo=prova" className="btn btn-primary w-full">Abrir telão em modo Prova</Link> : null}
     </> : !erro ? <p className="text-sm text-marfim-2">A organização ainda vai confirmar as cinco músicas e as datas.</p> : null}
     {d?.admin && d.tentativas_admin ? <TentativasAdmin classe="space-y-2 text-sm" tentativas={d.tentativas_admin} aoMudar={setDados} /> : null}
     <Link href="/karaoke/prova" className="inline-flex min-h-12 items-center text-sm text-champagne underline">Regulamento da Prova</Link>

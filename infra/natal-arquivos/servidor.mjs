@@ -218,10 +218,13 @@ async function quemEsta(req) {
   if (req.headers.authorization) h.Authorization = req.headers.authorization;
   if (req.headers.cookie) h.Cookie = req.headers.cookie;
   if (!h.Authorization && !h.Cookie) return null;
-  const r = await fetch(`${SITE}/api/auth`, { headers: h, signal: AbortSignal.timeout(10_000) }).catch(() => null);
-  const j = r && r.ok ? await r.json().catch(() => null) : null;
-  const id = j?.user?.id;
-  return Number.isInteger(id) && id > 0 ? id : null;
+  for (let tentativa = 0; tentativa < 2; tentativa++) {
+    const r = await fetch(`${SITE}/api/auth`, { headers: h, signal: AbortSignal.timeout(8_000) }).catch(() => null);
+    const j = r && r.ok ? await r.json().catch(() => null) : null;
+    if (j && 'user' in j) return Number.isInteger(j.user?.id) && j.user.id > 0 ? j.user.id : null;
+  }
+  // O site não respondeu: não dá para dizer que a pessoa está sem login (um 401 aqui desloga o app dela).
+  return undefined;
 }
 
 function rodar(cmd, args) {
@@ -240,6 +243,7 @@ async function envioApp(req, res) {
   if (Number.isFinite(declarado) && declarado > MAX_FOTO) return erroApp(res, 413, 'A foto passou de 40 MB.');
   const userId = await quemEsta(req);
   req.usuarioId = userId;
+  if (userId === undefined) { req.resume(); return erroApp(res, 503, 'O servidor demorou para responder. Tente de novo.'); }
   if (!userId) { req.resume(); return erroApp(res, 401, 'Entre com seu usuário para continuar.'); }
 
   const partes = [];

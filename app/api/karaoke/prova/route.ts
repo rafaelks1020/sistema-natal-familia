@@ -43,6 +43,7 @@ export const POST = route(comMigracao(async (req) => {
     if (atual && (estados.indexOf(status) < estados.indexOf(atual.status) || estados.indexOf(status) > estados.indexOf(atual.status) + 1)) throw new HttpError(409, 'Avance uma fase por vez. Uma fase encerrada não pode ser reaberta.');
     if (!atual && status !== 'preparando') throw new HttpError(400, 'Comece configurando a fase de preparação.');
     if (status === 'final' && atual?.status !== 'final' && Date.now() < +eliminatoria) throw new HttpError(409, 'A eliminatória ainda está aberta.');
+    if (status === 'final' && atual?.status !== 'final' && !feitas[0].total) throw new HttpError(409, 'Ninguém cantou a eliminatória ainda. Mude o prazo da eliminatória e a hora da final antes de passar para a final.');
     if (status === 'encerrada' && atual?.status === 'final') {
       const dados = await classificacaoProva(q, atual);
       if (!atual.final_musica || !dados.finalistas.length || dados.resultado.some((p) => p.nota_final === null)) throw new HttpError(409, 'Sorteie a música e espere todos os finalistas concluírem suas tentativas antes de encerrar.');

@@ -70,7 +70,6 @@ export const OPCOES_ACAO_ROTEIRO: ReadonlyArray<{ valor: string; rotulo: string 
 export const ROTEIRO_PADRAO_NATAL: ReadonlyArray<{ hora: string; acao: string; texto: string | null }> = [
   { hora: '19:00', acao: 'cena:fotos', texto: null },
   { hora: '20:00', acao: 'aviso', texto: 'Bem-vindos!' },
-  { hora: '20:30', acao: 'cena:linha', texto: null },
   { hora: '21:00', acao: 'cena:ceia', texto: null },
   { hora: '22:30', acao: 'ciclo', texto: null },
   { hora: '23:00', acao: 'cena:papainoel', texto: null },

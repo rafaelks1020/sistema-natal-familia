@@ -167,13 +167,14 @@ function Amigo({ j, agora, desde }: { j: JogoAmigo; agora: number; desde: number
   const ultimoRufarRef = useRef<number>(-1);
 
   useEffect(() => {
-    if (j.encerrado || !par || !suspense) return;
+    if (!par || !suspense) return;
     if (ultimoRufarRef.current === j.atual) return;
     ultimoRufarRef.current = j.atual;
     return tocarRufarTambor(3);
-  }, [j.atual, j.encerrado, par, suspense]);
+  }, [j.atual, par, suspense]);
 
-  if (j.encerrado) {
+  // O último par chega junto com o encerramento: ele também tem suspense e nome antes da tela final.
+  if (j.encerrado && (!par || agora - desde > 45_000)) {
     return <div className={styles.jogo}>
       <Confete modo="rajada" />
       <p className={styles.kicker}>Amigo Oculto · {j.total} de {j.total} revelados</p>

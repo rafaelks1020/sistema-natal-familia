@@ -38,7 +38,7 @@ export async function listarPresentes(): Promise<PessoaLeve[]> {
 }
 
 export async function listarTodos(): Promise<PessoaLeve[]> {
-  const { rows } = await query<PessoaLeve>('SELECT id, name AS nome FROM family_users ORDER BY name');
+  const { rows } = await query<PessoaLeve>("SELECT id, name AS nome FROM family_users WHERE username <> 'revisao.lojas' ORDER BY name");
   return rows;
 }
 
@@ -117,10 +117,11 @@ async function lerBebe(me: SessionUser, id: number): Promise<BebePainel | null> 
 
 async function lerRoleta(id: number): Promise<RoletaPainel | null> {
   const { rows } = await query<{ id: string; girado_em: Date | null; nome: string | null; prenda: string | null }>(
-    `SELECT r.id, r.girado_em, u.name AS nome, r.prenda FROM party_roleta r LEFT JOIN family_users u ON u.id = r.sorteado_user_id WHERE r.id = $1`, [id]);
+    `SELECT r.id, CASE WHEN r.girado_em <= NOW() - INTERVAL '9 seconds' THEN r.girado_em END AS girado_em, u.name AS nome, r.prenda FROM party_roleta r LEFT JOIN family_users u ON u.id = r.sorteado_user_id WHERE r.id = $1`, [id]);
   const r = rows[0];
   if (!r) return null;
-  return { id: Number(r.id), girada: r.girado_em != null, sorteado_nome: r.nome, prenda: r.prenda };
+  // A TV gira por 9 s: o celular só conta o resultado depois dela.
+  return { id: Number(r.id), girada: r.girado_em != null, sorteado_nome: r.girado_em && r.nome, prenda: r.girado_em && r.prenda };
 }
 
 type Comum = {

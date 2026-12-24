@@ -80,7 +80,7 @@ export function RevelacaoBrindes() {
           <p style={{ fontFamily: 'Georgia,serif', color: '#e6c98e', fontSize: '10vmin', lineHeight: 1.1, margin: '3vmin' }}>{atual.nome}</p>
           <p style={{ fontSize: '3vmin' }}>{atual.pontos}</p>
           {atual.posicao === 1 ? <p style={{ fontSize: '3vmin', marginTop: '2vmin' }}>A família celebra com você!</p> : null}
-        </> : <><p style={{ fontSize: '12vmin', color: '#e6c98e' }}>{Math.max(1, Math.ceil((5000 - tempo % 14000) / 1000))}</p><p style={{ fontSize: '2.5vmin' }}>{atual.candidatos.join(' · ')}</p></>}
+        </> : <><p style={{ fontSize: '12vmin', color: '#e6c98e' }}>{Math.max(1, Math.ceil((5000 - tempo % 14000) / 1000))}</p><p style={{ fontSize: '2.5vmin' }}>{[...atual.candidatos].sort((a, b) => a.localeCompare(b, 'pt-BR')).join(' · ')}</p></>}
       </div>
     </> : <div><h2 style={{ font: '6vmin Georgia,serif' }}>A grande revelação</h2><p style={{ fontSize: '3vmin', marginTop: '3vmin' }}>{erro || (dados?.revelado ? 'Ainda não há resultados concluídos para revelar.' : 'Os resultados serão revelados quando a organização liberar.')}</p></div>}
   </section>;

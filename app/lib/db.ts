@@ -1,7 +1,7 @@
 import { Pool, QueryResult, QueryResultRow } from 'pg';
 
-// Postgres da VPS2 pelo pgbouncer (modo transação). Pool pequeno: na Vercel cada instância
-// abre o seu, e o role natal_familia tem limite de 10 conexões.
+// Postgres da VPS2 pelo pgbouncer (modo transação). O site é um processo só (speedtech-7): com 3 conexões, três
+// gravações lentas ao mesmo tempo congelavam o site para todos.
 const connectionString = process.env.DATABASE_URL || process.env.POSTGRES_URL;
 
 const globalForPg = globalThis as unknown as { natalPool?: Pool };
@@ -21,7 +21,7 @@ function createPool(): Pool {
   }
   const pool = new Pool({
     connectionString,
-    max: 3,
+    max: 10,
     idleTimeoutMillis: 10_000,
     connectionTimeoutMillis: 8_000,
     // Consulta presa não segura a conexão para sempre: o cliente desiste e a conexão é descartada.

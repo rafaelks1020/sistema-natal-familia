@@ -264,6 +264,18 @@ async function lerPresentes(me: SessionUser): Promise<{ total: number; nomes: st
 type Base = Omit<EstadoTelao, 'fotos' | 'recados' | 'advento' | 'placar' | 'presentes' | 'pratos' | 'fotosOficiais' | 'nomesPresentes'>;
 const cache = new Map<number, { em: number; promessa: Promise<Base> }>();
 
+/**
+ * Na virada (de 65 s antes a 3 min depois da meia-noite) enquete e jogo da noite esquecidos abertos saem da frente da contagem e do Feliz Natal.
+ * No resto da noite, com enquete e jogo da noite abertos juntos, a TV mostra o que foi aberto por último.
+ */
+async function oQueVaiNaTV(evento: EventoTelao, jogo: Jogo | null, jogoNovo: EstadoTelao['jogoNovo']) {
+  const falta = Date.parse(evento.meiaNoite) - Date.now();
+  if (falta <= 65_000 && falta > -180_000) return { jogo: jogo?.tipo === 'enquete' ? null : jogo, jogoNovo: null };
+  if (jogo?.tipo !== 'enquete' || !jogoNovo) return { jogo, jogoNovo };
+  const { rows } = await query('SELECT 1 FROM party_live_polls p JOIN party_jogo_ativo a ON a.ano = p.ano WHERE p.id = $1 AND a.updated_at > p.created_at', [jogo.id]);
+  return { jogo: rows.length ? null : jogo, jogoNovo };
+}
+
 async function montarBase(me: SessionUser): Promise<Base> {
   const ano = edicaoAtual();
   const [controle, evento, marca, tocando, jogo, jogoNovo, roteiro] = await Promise.all([
@@ -271,7 +283,7 @@ async function montarBase(me: SessionUser): Promise<Base> {
     lerJogoNovo(me, ano).catch((e) => { console.error('telao: jogo novo', e); return null; }),
     lerRoteiro(ano).catch((e) => { console.error('telao: roteiro', e); return [] as ItemRoteiro[]; }),
   ]);
-  return { agora: new Date().toISOString(), ano, meId: me.id, souAdmin: me.is_admin, controle, evento, marca, tocando, jogo, jogoNovo, roteiro };
+  return { agora: new Date().toISOString(), ano, meId: me.id, souAdmin: me.is_admin, controle, evento, marca, tocando, ...(await oQueVaiNaTV(evento, jogo, jogoNovo)), roteiro };
 }
 
 /** Parte leve (consultada a cada 3 s). Guardada por 2 s por pessoa: várias TVs e celulares não multiplicam as consultas. */
