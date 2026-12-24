@@ -28,6 +28,7 @@ import { CLAREZA_MINIMA, HZ_MAX, HZ_MIN, LATENCIA_MAX_MS, LATENCIA_PADRAO_MS, Pl
 import { quemCanta, type DadosEstudio, type EstadoKaraoke, type ItemFila } from './tipos';
 import styles from './karaoke.module.css';
 import ProvaTelao from './_prova';
+import { ViradaPorCima, useViradaNoKaraoke } from './_virada';
 
 export default function KaraokeTelao({ admin, prova = false }: { admin: boolean; prova?: boolean }) {
   if (prova) return <ProvaTelao admin={admin} />;
@@ -640,6 +641,8 @@ function KaraokeLivre({ admin }: { admin: boolean }) {
     modoPlacarRef.current = null; setModoPlacar(null);
     if (faseRef.current === 'nota') timerNota.current = window.setTimeout(sairDaNota, NOTA_MS);
   };
+  const fecharPlacarRef = useRef(fecharPlacar);
+  useEffect(() => { fecharPlacarRef.current = fecharPlacar; });
   useEffect(() => {
     if (!modoPlacar) return;
     const dialogo = placarRef.current;
@@ -647,18 +650,33 @@ function KaraokeLivre({ admin }: { admin: boolean }) {
     return () => dialogo?.close();
   }, [modoPlacar]);
 
+  // Meia-noite: a contagem e o Feliz Natal cobrem o karaokê. A música espera pausada e a fila não chama ninguém.
+  const virada = useViradaNoKaraoke();
+  const pausouNaViradaRef = useRef(false);
+  useEffect(() => {
+    if (!virada.ativa) {
+      if (pausouNaViradaRef.current) { pausouNaViradaRef.current = false; if (faseRef.current === 'cantando') avisar('A música ficou pausada na virada. Aperte Continuar.'); }
+      return;
+    }
+    if (modoPlacarRef.current) fecharPlacarRef.current();
+    if (!tocando || !admin) return;
+    pausouNaViradaRef.current = true;
+    if (usaEstudio(emCursoRef.current)) audioRef.current?.pause(); else playerRef.current?.pauseVideo();
+  }, [virada.ativa, tocando, admin, avisar]);
+
   const proximoId = estado?.fila[0]?.id;
   useEffect(() => {
-    if (fase !== 'proximo' || !auto || modoPlacar || !proximoId) return;
+    if (fase !== 'proximo' || !auto || modoPlacar || !proximoId || virada.ativa) return;
     let n = PROXIMO_S;
     const inicio = window.setTimeout(() => setContagem(n), 0);
     const timer = window.setInterval(() => {
-      if (ocupadoRef.current || modoPlacarRef.current || faseRef.current !== 'proximo') return;
+      // Aba escondida (a TV está no telão): espera voltarem para chamar a próxima pessoa.
+      if (document.hidden || ocupadoRef.current || modoPlacarRef.current || faseRef.current !== 'proximo') return;
       n = Math.max(0, n - 1); setContagem(n);
       if (n === 0) { n = PROXIMO_S; void iniciar(); } // sem internet na hora: conta de novo e tenta outra vez
     }, 1000);
     return () => { window.clearTimeout(inicio); window.clearInterval(timer); };
-  }, [fase, auto, modoPlacar, proximoId, iniciar]);
+  }, [fase, auto, modoPlacar, proximoId, iniciar, virada.ativa]);
 
   // Cena da batalha: com "Passar sozinho" ligado, sai sozinha depois de uns 20 s (o placar aberto segura; ao fechar, conta de novo).
   useEffect(() => {
@@ -1476,5 +1494,6 @@ function KaraokeLivre({ admin }: { admin: boolean }) {
       {dadosPlacar ? <Placar dados={dadosPlacar} modo={modoPlacar} /> : <p className={styles.subtitulo} role="status">{erroPlacar || 'Carregando o placar...'}</p>}
       <button type="button" className={`${styles.botao} ${styles.fecharPlacar}`} onClick={fecharPlacar} autoFocus>Fechar (Esc)</button>
     </dialog> : null}
+    {virada.ativa ? <ViradaPorCima agora={virada.agora} meiaNoite={virada.meiaNoite} nomes={virada.nomes} onVoltar={virada.dispensar} /> : null}
   </div>;
 }

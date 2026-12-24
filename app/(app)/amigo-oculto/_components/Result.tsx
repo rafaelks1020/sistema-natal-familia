@@ -10,8 +10,6 @@ import Stars from './Stars';
 import { WishDescription } from './WishDescription';
 import type { Receiver, SantaConfig, WishItem, WishResponse } from './types';
 
-const HIDE_KEY = 'nf-ocultar-nome';
-
 export default function Result({
   config,
   receiver,
@@ -22,13 +20,8 @@ export default function Result({
   forceShow?: boolean;
 }) {
   const toast = useToast();
-  // O resultado só monta no cliente, depois do fetch. Ler a preferência aqui
-  // evita pintar o nome e esconder em seguida.
-  const [hidden, setHidden] = useState(() => {
-    if (forceShow) return false;
-    if (typeof window === 'undefined') return true;
-    return sessionStorage.getItem(HIDE_KEY) === '1';
-  });
+  // Começa sempre escondido: o nome só aparece com o toque da pessoa (ou logo depois de revelar).
+  const [hidden, setHidden] = useState(!forceShow);
   const [items, setItems] = useState<WishItem[] | null>(null);
   const [listError, setListError] = useState('');
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -49,10 +42,7 @@ export default function Result({
   }, [receiver.participant_id]);
 
   function toggleHide() {
-    const next = !hidden;
-    setHidden(next);
-    if (next) sessionStorage.setItem(HIDE_KEY, '1');
-    else sessionStorage.removeItem(HIDE_KEY);
+    setHidden((h) => !h);
   }
 
   async function mark(item: WishItem) {

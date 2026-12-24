@@ -101,10 +101,16 @@ type CartaoVideo = {
   destaque: boolean;
 };
 
+/** Fica com o endereço de quando abriu: a conversão para MP4 no meio não volta o vídeo para o começo. */
+function Tocador({ url, legenda }: { url: string; legenda: string }) {
+  const [src] = useState(url);
+  return <video className="aspect-video w-full rounded-xl bg-black" src={src} controls playsInline preload="none" aria-label={legenda} />;
+}
+
 /** O vídeo só entra na página depois do toque em Assistir. Enquanto isso, o cartão é só miniatura. */
 function CartaoAssistir({ item, aberto, onAbrir }: { item: CartaoVideo; aberto: boolean; onAbrir: () => void }) {
   return <li className={`surface flex min-w-0 flex-col gap-2 p-3 ${item.destaque ? 'border border-champagne' : ''} ${aberto ? 'col-span-2' : ''}`}>
-    {aberto ? <video className="aspect-video w-full rounded-xl bg-black" src={item.url} controls playsInline preload="none" aria-label={item.legenda} /> : (
+    {aberto ? <Tocador url={item.url} legenda={item.legenda} /> : (
       <button type="button" className="flex aspect-video w-full flex-col items-center justify-center gap-2 rounded-xl bg-black text-sm font-semibold" onClick={onAbrir}>
         <Play size={28} strokeWidth={1.6} aria-hidden="true" />
         Assistir
@@ -112,6 +118,7 @@ function CartaoAssistir({ item, aberto, onAbrir }: { item: CartaoVideo; aberto: 
     )}
     <p className="break-words text-sm font-medium">{item.kicker}</p>
     {item.detalhe ? <p className="break-words text-sm text-marfim-2">{item.detalhe}</p> : null}
+    {aberto && formatoDe(item.url).ext === 'webm' ? <p className="text-sm text-marfim-2">Ainda preparando para o WhatsApp. Espere alguns minutos antes de compartilhar.</p> : null}
     {aberto ? <Botoes url={item.url} nome={item.nome} mime={item.mime} titulo={item.titulo} fallback={item.fallback} /> : null}
   </li>;
 }

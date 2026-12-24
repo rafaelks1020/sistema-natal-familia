@@ -503,7 +503,7 @@ export default function PostCard({
             placeholder="Escreva um comentário..."
             value={commentText}
             onChange={(e) => setCommentText(e.target.value)}
-            className="h-12 min-h-12 flex-1 rounded-full border border-linha bg-carvao-2 px-4 text-sm text-marfim placeholder:text-marfim-3 focus:border-champagne focus:outline-none"
+            className="h-12 min-h-12 flex-1 rounded-full border border-linha bg-carvao-2 px-4 text-base text-marfim placeholder:text-marfim-3 focus:border-champagne focus:outline-none"
           />
           <button
             type="submit"

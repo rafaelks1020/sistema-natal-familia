@@ -196,7 +196,7 @@ export default function ComposerSheet({
         role="dialog"
         aria-modal="true"
         aria-label={isEditing ? 'Editar publicação' : 'Nova publicação'}
-        className="rise safe-bottom max-h-[90dvh] w-full max-w-lg self-center overflow-y-auto rounded-t-[22px] border-t border-linha-forte bg-carvao-2 px-5 pb-6 pt-3"
+        className="rise max-h-[90dvh] w-full max-w-lg self-center overflow-y-auto rounded-t-[22px] border-t border-linha-forte bg-carvao-2 px-5 pb-[calc(env(safe-area-inset-bottom)+24px)] pt-3"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-linha-forte" />

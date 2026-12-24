@@ -246,6 +246,7 @@ export default function ScreenClient({ initial }: { initial: EstadoTelao }) {
         const d = await api<RevelacaoTelao>('/api/telao/gamificacao');
         if (!vivo || !d.revelado) return;
         setRevelacaoDisponivel(true);
+        if (document.hidden) return; // aba escondida atrás do karaokê: guarda a revelação para quando a TV voltar
         const contexto = ctxRef.current;
         if (contexto && (contexto.jogoAtivo || contexto.fixa || contexto.pausado || naVirada(Date.now() + offsetRef.current, Date.parse(contexto.lean.evento.meiaNoite)))) return;
         const chave = `telao.revelacao.${initial.ano}`;
@@ -385,6 +386,7 @@ export default function ScreenClient({ initial }: { initial: EstadoTelao }) {
     if (item.acao.startsWith('cena:')) {
       const cena = item.acao.slice(5);
       if (!ehCena(cena) || c.fixa) return;
+      if (primeira && cenaRef.current === 'revelacao') return; // telão reaberto na revelação: o roteiro não passa por cima
       setFixaLocal({ cena, ate: null });
       if (cena === 'brinde') setBrinde({ frase: item.texto?.trim() || FRASE_BRINDE_PADRAO, inicio: primeira ? 0 : agora });
       if (!naVirada(agora, Date.parse(c.lean.evento.meiaNoite))) irPara(cena);

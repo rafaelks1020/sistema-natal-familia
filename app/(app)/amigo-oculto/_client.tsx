@@ -42,7 +42,6 @@ export default function AmigoOcultoClient({ initialSanta, initialWishes, initial
   }, [toast]);
 
   function onRevealed(receiver: Receiver) {
-    sessionStorage.removeItem('nf-ocultar-nome');
     setJustRevealed(true);
     setSanta((current) => {
       if (!current?.draw) return current;
