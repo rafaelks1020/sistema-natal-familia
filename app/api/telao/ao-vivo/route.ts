@@ -1,5 +1,6 @@
 import { cleanText, HttpError, ok, readJson, requireAdmin, requireUser, toInt, route } from '@/app/lib/api';
 import { query, transaction } from '@/app/lib/db';
+import { requirePessoaOuTv } from '@/app/lib/tv';
 import { edicaoAtual } from '@/app/lib/edicao';
 
 export const dynamic = 'force-dynamic';
@@ -48,7 +49,7 @@ function lerDesde(req: Request): number {
 }
 
 export const GET = route(async (req) => {
-  const me = await requireUser();
+  const me = await requirePessoaOuTv();
   const desde = lerDesde(req);
   const ano = edicaoAtual();
   try {

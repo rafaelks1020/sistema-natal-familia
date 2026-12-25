@@ -1,4 +1,5 @@
-import { HttpError, ok, requireUser, route } from '@/app/lib/api';
+import { HttpError, ok, route } from '@/app/lib/api';
+import { requirePessoaOuTv } from '@/app/lib/tv';
 import { dentroDoLimite } from '@/app/lib/limite';
 
 // Letra sincronizada (formato LRC) do LRCLIB, para o karaokê do telão. Cache em memória por 6 h.
@@ -48,7 +49,7 @@ async function buscar(nome: string, artista: string, duracaoS: number): Promise<
 }
 
 export const GET = route(async req => {
-  const me = await requireUser();
+  const me = await requirePessoaOuTv();
   if (!dentroDoLimite('telao-letra', me.id, 20)) throw new HttpError(429, 'Muitas buscas de letra seguidas. Espere um minutinho.');
   const p = new URL(req.url).searchParams;
   const nome = (p.get('nome') || '').trim().slice(0, 200);
